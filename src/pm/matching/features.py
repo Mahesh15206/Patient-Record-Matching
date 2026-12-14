@@ -193,9 +193,36 @@ def build_features(
         return pd.DataFrame(columns=cols)
 
     active_stats = stats if stats is not None else NameStats()
-    rec_lookup: dict[str, dict[str, Any]] = {
-        str(row["record_id"]): row for row in records.to_dict(orient="records")
-    }
+    # Pre-parse per-record fields once instead of repeating pd.to_datetime per pair
+    rec_lookup: dict[str, dict[str, Any]] = {}
+    for row in records.to_dict(orient="records"):
+        fn = _to_str(row.get("first_name"))
+        ln = _to_str(row.get("last_name"))
+        dob_val = _to_date(row.get("dob"))
+        by_val = _to_int(row.get("birth_year")) or (dob_val.year if dob_val else None)
+        addr_val = _to_str(row.get("address_norm"))
+        rec_lookup[str(row["record_id"])] = {
+            "source": _to_str(row.get("source")),
+            "first_name": fn,
+            "first_canonical": _to_str(row.get("first_canonical")),
+            "first_metaphone": _to_str(row.get("first_metaphone")),
+            "last_name": ln,
+            "last_metaphone": _to_str(row.get("last_metaphone")),
+            "full_name": _to_str(row.get("full_name")),
+            "name_tokens_sorted": _to_str(row.get("name_tokens_sorted")),
+            "first_rarity": _rarity(fn, active_stats.first_name_freq, active_stats.min_freq),
+            "last_rarity": _rarity(ln, active_stats.last_name_freq, active_stats.min_freq),
+            "dob": dob_val,
+            "dob_str": dob_val.strftime("%Y%m%d") if dob_val else None,
+            "birth_year": by_val,
+            "gender": (_to_str(row.get("gender")) or "U").upper(),
+            "phone": _to_str(row.get("phone")),
+            "address_norm": addr_val,
+            "house_num": _house_number(addr_val),
+            "postcode": _to_str(row.get("postcode")),
+            "member_no_partial": _to_str(row.get("member_no_partial")),
+            "record_date": _to_date(row.get("record_date")),
+        }
 
     rows: list[dict[str, Any]] = []
     for pair in pairs.to_dict(orient="records"):
@@ -205,12 +232,12 @@ def build_features(
         r_rec = rec_lookup.get(id_r, {})
 
         # First name
-        fn_l = _to_str(l_rec.get("first_name"))
-        fn_r = _to_str(r_rec.get("first_name"))
-        fc_l = _to_str(l_rec.get("first_canonical"))
-        fc_r = _to_str(r_rec.get("first_canonical"))
-        fm_l = _to_str(l_rec.get("first_metaphone"))
-        fm_r = _to_str(r_rec.get("first_metaphone"))
+        fn_l = l_rec.get("first_name")
+        fn_r = r_rec.get("first_name")
+        fc_l = l_rec.get("first_canonical")
+        fc_r = r_rec.get("first_canonical")
+        fm_l = l_rec.get("first_metaphone")
+        fm_r = r_rec.get("first_metaphone")
 
         if fn_l and fn_r:
             first_jw = float(JaroWinkler.similarity(fn_l, fn_r))
@@ -233,10 +260,10 @@ def build_features(
         )
 
         # Last name
-        ln_l = _to_str(l_rec.get("last_name"))
-        ln_r = _to_str(r_rec.get("last_name"))
-        lm_l = _to_str(l_rec.get("last_metaphone"))
-        lm_r = _to_str(r_rec.get("last_metaphone"))
+        ln_l = l_rec.get("last_name")
+        ln_r = r_rec.get("last_name")
+        lm_l = l_rec.get("last_metaphone")
+        lm_r = r_rec.get("last_metaphone")
 
         if ln_l and ln_r:
             last_jw = float(JaroWinkler.similarity(ln_l, ln_r))
@@ -263,30 +290,30 @@ def build_features(
         else:
             name_swapped = 0.0
 
-        full_l = _to_str(l_rec.get("full_name"))
-        full_r = _to_str(r_rec.get("full_name"))
+        full_l = l_rec.get("full_name")
+        full_r = r_rec.get("full_name")
         full_token_set_ratio = (
             float(fuzz.token_set_ratio(full_l, full_r) / 100.0) if (full_l and full_r) else np.nan
         )
-        toks_l = _to_str(l_rec.get("name_tokens_sorted"))
-        toks_r = _to_str(r_rec.get("name_tokens_sorted"))
+        toks_l = l_rec.get("name_tokens_sorted")
+        toks_r = r_rec.get("name_tokens_sorted")
         sorted_tokens_eq = (
             1.0 if (toks_l and toks_r and toks_l == toks_r) else (0.0 if (toks_l and toks_r) else np.nan)
         )
 
         # Rarity
-        fr_l = _rarity(fn_l, active_stats.first_name_freq, active_stats.min_freq)
-        fr_r = _rarity(fn_r, active_stats.first_name_freq, active_stats.min_freq)
-        lr_l = _rarity(ln_l, active_stats.last_name_freq, active_stats.min_freq)
-        lr_r = _rarity(ln_r, active_stats.last_name_freq, active_stats.min_freq)
+        fr_l = l_rec.get("first_rarity", float("nan"))
+        fr_r = r_rec.get("first_rarity", float("nan"))
+        lr_l = l_rec.get("last_rarity", float("nan"))
+        lr_r = r_rec.get("last_rarity", float("nan"))
         fr_min = np.nanmin([fr_l, fr_r]) if not (np.isnan(fr_l) and np.isnan(fr_r)) else np.nan
         lr_min = np.nanmin([lr_l, lr_r]) if not (np.isnan(lr_l) and np.isnan(lr_r)) else np.nan
 
         # DOB
-        dob_l = _to_date(l_rec.get("dob"))
-        dob_r = _to_date(r_rec.get("dob"))
-        by_l = _to_int(l_rec.get("birth_year")) or (dob_l.year if dob_l else None)
-        by_r = _to_int(r_rec.get("birth_year")) or (dob_r.year if dob_r else None)
+        dob_l = l_rec.get("dob")
+        dob_r = r_rec.get("dob")
+        by_l = l_rec.get("birth_year")
+        by_r = r_rec.get("birth_year")
 
         if dob_l and dob_r:
             dob_exact = 1.0 if dob_l == dob_r else 0.0
@@ -300,8 +327,8 @@ def build_features(
                 )
                 else 0.0
             )
-            s_l = dob_l.strftime("%Y%m%d")
-            s_r = dob_r.strftime("%Y%m%d")
+            s_l = l_rec["dob_str"]
+            s_r = r_rec["dob_str"]
             digit_diffs = sum(c1 != c2 for c1, c2 in zip(s_l, s_r))
             dob_one_digit_diff = 1.0 if digit_diffs == 1 else 0.0
             dob_missing = 0.0
@@ -319,8 +346,8 @@ def build_features(
             birth_year_diff = np.nan
 
         # Gender
-        g_l = (_to_str(l_rec.get("gender")) or "U").upper()
-        g_r = (_to_str(r_rec.get("gender")) or "U").upper()
+        g_l = l_rec.get("gender", "U")
+        g_r = r_rec.get("gender", "U")
         if g_l in {"M", "F"} and g_r in {"M", "F"}:
             gender_eq = 1.0 if g_l == g_r else 0.0
             gender_conflict = 1.0 if g_l != g_r else 0.0
@@ -331,8 +358,8 @@ def build_features(
             gender_missing = 1.0
 
         # Phone
-        ph_l = _to_str(l_rec.get("phone"))
-        ph_r = _to_str(r_rec.get("phone"))
+        ph_l = l_rec.get("phone")
+        ph_r = r_rec.get("phone")
         if ph_l and ph_r:
             phone_exact = 1.0 if ph_l == ph_r else 0.0
             phone_last7_eq = 1.0 if ph_l[-7:] == ph_r[-7:] else 0.0
@@ -345,14 +372,14 @@ def build_features(
             phone_missing = 1.0
 
         # Address
-        addr_l = _to_str(l_rec.get("address_norm"))
-        addr_r = _to_str(r_rec.get("address_norm"))
-        pc_l = _to_str(l_rec.get("postcode"))
-        pc_r = _to_str(r_rec.get("postcode"))
+        addr_l = l_rec.get("address_norm")
+        addr_r = r_rec.get("address_norm")
+        pc_l = l_rec.get("postcode")
+        pc_r = r_rec.get("postcode")
         if addr_l and addr_r:
             address_token_set_ratio = float(fuzz.token_set_ratio(addr_l, addr_r) / 100.0)
-            h_l = _house_number(addr_l)
-            h_r = _house_number(addr_r)
+            h_l = l_rec.get("house_num")
+            h_r = r_rec.get("house_num")
             house_num_eq = 1.0 if (h_l and h_r and h_l == h_r) else (0.0 if (h_l and h_r) else np.nan)
             address_missing = 0.0
         else:
@@ -363,8 +390,8 @@ def build_features(
         postcode_eq = 1.0 if (pc_l and pc_r and pc_l == pc_r) else (0.0 if (pc_l and pc_r) else np.nan)
 
         # Member number
-        mem_l = _to_str(l_rec.get("member_no_partial"))
-        mem_r = _to_str(r_rec.get("member_no_partial"))
+        mem_l = l_rec.get("member_no_partial")
+        mem_r = r_rec.get("member_no_partial")
         if mem_l and mem_r:
             member_exact_or_suffix = (
                 1.0 if (mem_l == mem_r or mem_l.endswith(mem_r) or mem_r.endswith(mem_l)) else 0.0
@@ -375,12 +402,12 @@ def build_features(
             member_missing = 1.0
 
         # Context
-        src_l = _to_str(l_rec.get("source"))
-        src_r = _to_str(r_rec.get("source"))
+        src_l = l_rec.get("source")
+        src_r = r_rec.get("source")
         same_source = 1.0 if (src_l and src_r and src_l == src_r) else 0.0
 
-        rd_l = _to_date(l_rec.get("record_date"))
-        rd_r = _to_date(r_rec.get("record_date"))
+        rd_l = l_rec.get("record_date")
+        rd_r = r_rec.get("record_date")
         record_date_gap_days = float(abs((rd_l - rd_r).days)) if (rd_l and rd_r) else np.nan
 
         mk = _to_str(pair.get("matched_keys"))

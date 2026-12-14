@@ -162,7 +162,10 @@ def cluster(
     rec_lookup: dict[str, dict[str, Any]] = {}
     if records is not None and not records.empty:
         for row in records.to_dict(orient="records"):
-            rec_lookup[str(row["record_id"])] = row
+            rec_lookup[str(row["record_id"])] = {
+                **row,
+                "dob": _to_date(row.get("dob")),
+            }
 
     feat_lookup: dict[tuple[str, str], dict[str, Any]] = {}
     contrib_lookup: dict[tuple[str, str], np.ndarray] = {}
@@ -192,7 +195,9 @@ def cluster(
     cannot_link_pairs: set[tuple[str, str]] = set()
     cannot_link_reasons: dict[tuple[str, str], str] = {}
     if rec_lookup:
-        for key in pair_probs:
+        for key, prob in pair_probs.items():
+            if prob < conf_cfg.t_link:
+                continue
             reason = violates_cannot_link(rec_lookup.get(key[0], {}), rec_lookup.get(key[1], {}))
             if reason:
                 cannot_link_pairs.add(key)
