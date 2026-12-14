@@ -234,27 +234,39 @@ def run_train(
     return report
 
 
+def _matching_cfg(cfg: dict[str, Any], model: train.Model) -> dict[str, Any]:
+    """Use tuned thresholds saved in model_meta.json when available, else settings.yaml."""
+    base = dict(cfg.get("matching", {}))
+    tuned = model.metadata.get("thresholds")
+    if isinstance(tuned, dict):
+        base.update(tuned)
+    return base
+
+
 def run_predict(input_path: str, output_path: str, source: str = "auto") -> pd.DataFrame:
     """Run full prediction pipeline and persist assignments & review items (Section 14)."""
     cfg = settings()
     model, name_stats = _load_or_default_model(cfg)
+    matching_cfg = _matching_cfg(cfg, model)
 
     with db.connect() as conn:
         raw = adapters.load_source(str(_resolve_path(input_path)), source=source)
         recs = normalize.normalize_df(raw, source=source)
         batch_id = new_batch()
+        recs = load.namespace_ids(recs, batch_id)
         loaded = load.load_records(conn, recs, batch_id=batch_id)
         pairs = candidates.generate_candidates(conn, batch_id=batch_id, scope="within")
         scored = score.score_candidates_in_chunks(model, pairs, recs, name_stats)
         assign, review = cluster.cluster(
             recs["record_id"].astype(str).tolist(),
             scored,
-            cfg.get("matching", {}),
+            matching_cfg,
             records=recs,
             model=model,
         )
         links.persist_results(conn, assign, scored, review, model.model_version)
 
+    assign["record_id"] = load.strip_namespace(assign["record_id"])
     write_predictions(assign, output_path)
     log.info(
         "Predict complete: loaded=%d candidates=%d entities=%d review=%d",
@@ -280,7 +292,7 @@ def run_evaluate(
     max_block = int(cfg.get("blocking", {}).get("max_block_size", 300))
     pairs = candidates.generate_candidates_inmemory(recs, max_block_size=max_block)
     scored = score.score_candidates_in_chunks(model, pairs, recs, name_stats)
-    matching_cfg = cfg.get("matching", {})
+    matching_cfg = _matching_cfg(cfg, model)
     assign, review = cluster.cluster(
         recs["record_id"].astype(str).tolist(),
         scored,
