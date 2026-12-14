@@ -2,7 +2,7 @@
 
 ## Tools used
 - Member 1: Claude (planning, code generation, review), run against a local PostgreSQL with tests after every step.
-- Member 2: _…_
+- Member 2: Antigravity coding agent (pair features, LightGBM pipeline, clustering, FastAPI, evaluation, tests), verified locally with `pytest`, `ruff`, synthetic benchmarks, and GitHub Actions PostgreSQL CI.
 
 ## Where the agent was wrong and how we caught it
 
@@ -24,5 +24,8 @@
    loaded, 0 candidate pairs, F1 = 0.0. The loader now compares content and fails loudly on a real collision
    (`tests/test_load.py`), and offers `namespace_ids` / `strip_namespace`; with namespaced ids the same test set scores F1 0.992.
 
-### Member 2
-_…_
+### Member 2 (matching & serving)
+1. **LightGBM early stopping on `average_precision` halted at tree #1 (F1 = 0.0).** On a small entity-grouped validation split, ranking AP hit `1.0` on the very first tree, so early stopping stopped before probabilities separated above `t_link = 0.65` (all scores stayed in `0.52–0.58`). Caught by `test_pipeline_m2.py`; fixed by monitoring `binary_logloss` during early stopping (`src/pm/matching/train.py`).
+2. **Assumed wrong `candidates_for_record` schema and used `_idx` in `itertuples()`.** The initial `/match` handler expected `[record_id_l, record_id_r, matched_keys]` instead of Member 1's `[record_id, matched_keys]` and passed `_idx` through `itertuples()`, which drops leading-underscore namedtuple fields. Caught by `test_api.py` and contract inspection; fixed with `_to_candidate_pairs` and `src_idx` (`src/pm/api/app.py`).
+3. **Repeated per-pair date parsing and un-filtered clustering loops.** `build_features` and `cluster` initially parsed `dob` and `record_date` on every candidate pair instead of once per record, and ran `cannot-link` checks on pairs below `t_link`. Profiling a 10k-pair batch exposed the overhead; pre-parsing once per record and pre-filtering below `min(t_low, t_link)` cut 10k-pair feature build time to `0.356s`.
+4. **All-NaN column warnings in logistic baseline and SVG lint failures.** When an optional column (`record_date_gap_days`) was completely missing on small fixtures, `SimpleImputer` warned and skipped it; multi-line SVG strings triggered Ruff `ISC004`. Caught by `pytest` and `ruff check`; fixed with median/zero pre-fill and parenthesized string literals.
