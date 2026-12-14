@@ -97,3 +97,11 @@ def test_ablation_threshold_curve_and_error_analysis(tmp_path: Path):
     )
     assert md_path.exists()
     assert "## 4. Ablation Study" in md_path.read_text(encoding="utf-8")
+
+    fi_svg = report.render_feature_importance_svg(
+        mdl.feature_importance().to_dict(orient="records"),
+        out_path=tmp_path / "feature_importance.svg",
+    )
+    tc_svg = report.render_threshold_curve_svg(curve, out_path=tmp_path / "threshold_curve.svg")
+    assert fi_svg.exists() and "<svg" in fi_svg.read_text(encoding="utf-8")
+    assert tc_svg.exists() and "<svg" in tc_svg.read_text(encoding="utf-8")
