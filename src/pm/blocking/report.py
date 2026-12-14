@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import itertools
 import json
 import logging
@@ -26,10 +27,13 @@ def true_pairs(labels: pd.DataFrame) -> set[tuple[str, str]]:
     return pairs
 
 
-def blocking_report(candidates: pd.DataFrame, labels: pd.DataFrame) -> dict:
-    """Recall overall and per key, plus the reduction ratio versus comparing every pair."""
+def blocking_report(candidates: pd.DataFrame, labels: pd.DataFrame, total_records: int | None = None) -> dict:
+    """Recall overall and per key, plus the reduction ratio versus comparing every pair.
+
+    labels may cover only part of the loaded records (the sealed test truth is never read here); recall is
+    measured on the labelled pairs, the reduction ratio on all `total_records` loaded."""
     truth = true_pairs(labels)
-    n = len(labels)
+    n = total_records or len(labels)
     cand = set(zip(candidates["record_id_l"], candidates["record_id_r"]))
     report = {
         "records": n,
@@ -54,14 +58,25 @@ def blocking_report(candidates: pd.DataFrame, labels: pd.DataFrame) -> dict:
     return report
 
 
+DEFAULT_TRUTH = ["data/truth/history_truth.csv", "data/truth/dev_truth.csv"]   # never the sealed test truth
+
+
 def main() -> None:
     logging.basicConfig(level="INFO", format="%(asctime)s %(name)s %(message)s")
-    labels = pd.read_csv(ROOT / settings()["paths"]["interim_dir"] / "labels.csv", dtype=str)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--truth", nargs="+", default=DEFAULT_TRUTH)
+    args = ap.parse_args()
+    if any("test" in t for t in args.truth):
+        raise SystemExit("refusing to read sealed test truth for blocking analysis")
+    labels = pd.concat([pd.read_csv(ROOT / t, dtype=str) for t in args.truth], ignore_index=True)
     t0 = time.perf_counter()
     with db.connect() as conn:
         candidates = generate_candidates(conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT count(*) FROM source_record")
+            total = cur.fetchone()[0]
     seconds = round(time.perf_counter() - t0, 1)
-    report = blocking_report(candidates, labels) | {"seconds": seconds}
+    report = blocking_report(candidates, labels, total) | {"seconds": seconds, "truth_files": args.truth}
     out = ROOT / settings()["paths"]["reports_dir"] / "blocking.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2))

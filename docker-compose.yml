@@ -17,7 +17,10 @@ services:
       retries: 20
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}   # `make serve-docker` passes the current commit
     env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-pm}:${POSTGRES_PASSWORD:-pm}@db:5432/${POSTGRES_DB:-pm}
