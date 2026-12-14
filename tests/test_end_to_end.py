@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 
 import pandas as pd
 
+from pm import db, pipeline
 from pm.blocking import candidates
 from pm.evaluation.metrics import pairwise_prf
 from pm.ingest import adapters, load
@@ -14,7 +16,7 @@ from pm.normalize import normalize
 from pm.persist import incremental, links
 
 
-def test_end_to_end_postgres_matching_and_incremental(db_conn):
+def test_end_to_end_postgres_matching_and_incremental(db_conn, tmp_path: Path, monkeypatch):
     fixture = Path(__file__).resolve().parent / "fixtures" / "mini.csv"
     raw = adapters.load_source(str(fixture))
     recs = normalize.normalize_df(raw)
@@ -54,3 +56,55 @@ def test_end_to_end_postgres_matching_and_incremental(db_conn):
     scorer = score.make_scorer(model=model, name_stats=stats)
     late_out = incremental.link_incremental(db_conn, late, scorer, model.model_version, batch_id="b_late")
     assert len(late_out) == len(late)
+
+    # Test run_predict against the same Postgres DB when test IDs reuse dev IDs (clinic:c1, lab:l1)
+    model_path = tmp_path / "models" / "model.txt"
+    meta_path = tmp_path / "models" / "model_meta.json"
+    train.save_name_stats(stats, model_path.parent / "name_stats.json")
+    model.save(model_path, meta_path)
+
+    base_cfg = pipeline.settings()
+    test_cfg = {
+        **base_cfg,
+        "paths": {
+            **base_cfg["paths"],
+            "model_path": str(model_path),
+            "model_meta_path": str(meta_path),
+        },
+    }
+    monkeypatch.setattr(pipeline, "settings", lambda: test_cfg)
+
+    @contextmanager
+    def _reuse_conn():
+        yield db_conn
+
+    monkeypatch.setattr(db, "connect", _reuse_conn)
+
+    test_csv = tmp_path / "colliding_test.csv"
+    pd.DataFrame(
+        [
+            {
+                "record_id": "c1",
+                "source": "clinic",
+                "first_name": "Anjali",
+                "last_name": "Rao",
+                "dob_raw": "1993-05-12",
+                "gender_raw": "F",
+                "phone_raw": "9811122233",
+            },
+            {
+                "record_id": "l1",
+                "source": "lab",
+                "first_name": "Anjali",
+                "last_name": "Rao",
+                "dob_raw": "1993-05-12",
+                "gender_raw": "F",
+                "phone_raw": "9811122233",
+            },
+        ]
+    ).to_csv(test_csv, index=False)
+
+    out_csv = tmp_path / "predictions.csv"
+    pred_df = pipeline.run_predict(str(test_csv), str(out_csv))
+    assert sorted(pred_df["record_id"].tolist()) == ["clinic:c1", "lab:l1"]
+    assert pred_df["entity_id"].nunique() == 1
