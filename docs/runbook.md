@@ -28,7 +28,8 @@ for f in sql/0*.sql; do psql postgresql://pm:pm@localhost:5432/pm -f "$f"; done
 | Train / predict / evaluate | `make train`, `make predict INPUT=... OUTPUT=...`, `make evaluate` | see `docs/evaluation.md` |
 | API | `make serve` → http://localhost:8000/docs | |
 
-Loading is idempotent: re-running `make load` on the same files skips records already stored.
+Loading is idempotent: re-running `make load` on the same files skips records already stored. A record id that is
+already stored with *different* content stops the load with a clear error and writes nothing.
 
 ## Late batch
 
@@ -50,6 +51,7 @@ Only the new records are blocked, scored and linked (decision per record in `res
 | Schema changed but tables are old | `make db-reset` (wipes the database volume) |
 | `function set_limit does not exist` / `operator does not exist: text % text` | `pg_trgm` missing: run `sql/001_extensions.sql` |
 | Database tests are skipped | PostgreSQL is not running or `DATABASE_URL` is unset; unit tests still run |
+| `record_id(s) already exist with different content` | a second data set reuses ids (e.g. test ids restart at 1). The loader refuses rather than silently dropping records. Load it with `namespace_ids(records, batch_id)` (predict does this) or into a fresh database (`make db-reset`) |
 | Port 5432 in use | stop the local PostgreSQL, or change the port in `docker-compose.yml` and `.env` |
 | Few candidate pairs / low blocking recall on new data | check `make blocking-report` per key; inspect a sample of `data/interim/records.parquet` for fields the adapters did not map (logged as "ignoring unmapped columns") |
 | `make` missing on Windows | run the command from the Makefile directly, e.g. `python -m pm.pipeline load --input data/raw` |

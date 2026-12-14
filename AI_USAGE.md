@@ -19,6 +19,10 @@
 4. **Test data hit its own junk filter.** The phone number used in tests (9876543210) was on the agent's list of
    junk numbers, so the test failed; we changed the fixture, keeping the junk filter.
 5. **Synthetic generator crashed on 29 February** when shifting a birth year; found on the first full run.
+6. **Loader silently dropped test records that reused dev ids.** The agent made re-loading idempotent by skipping
+   existing `record_id`s. Reviewing PR #1 end to end, we predicted on a test file whose ids restart at 1: 0 records
+   loaded, 0 candidate pairs, F1 = 0.0. The loader now compares content and fails loudly on a real collision
+   (`tests/test_load.py`), and offers `namespace_ids` / `strip_namespace`; with namespaced ids the same test set scores F1 0.992.
 
 ### Member 2
 _…_
