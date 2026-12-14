@@ -2,111 +2,121 @@
   {
     "query": "lookup_bk_lastmeta_by",
     "index": "ix_sr_bk_lastmeta_by",
-    "value": "0MPSN|1942",
-    "before_ms": 47.716,
-    "after_ms": 0.021,
+    "value": "0KR|2002",
+    "before_ms": 41.097,
+    "after_ms": 0.011,
     "before_node": "Parallel Seq Scan on source_record",
     "after_node": "Bitmap Index Scan on ix_sr_bk_lastmeta_by",
-    "speedup": 2272.2
+    "speedup": 3736.1
   },
   {
     "query": "lookup_bk_firstmeta_md",
     "index": "ix_sr_bk_firstmeta_md",
-    "value": "0MS|06-05",
-    "before_ms": 48.154,
-    "after_ms": 0.028,
+    "value": "JRK|02-01",
+    "before_ms": 45.262,
+    "after_ms": 0.021,
     "before_node": "Parallel Seq Scan on source_record",
     "after_node": "Bitmap Index Scan on ix_sr_bk_firstmeta_md",
-    "speedup": 1719.8
+    "speedup": 2155.3
   },
   {
     "query": "lookup_bk_phone",
     "index": "ix_sr_bk_phone",
-    "value": "0012309",
-    "before_ms": 51.831,
-    "after_ms": 0.008,
+    "value": "0013188",
+    "before_ms": 40.83,
+    "after_ms": 0.009,
     "before_node": "Parallel Seq Scan on source_record",
     "after_node": "Index Scan on ix_sr_bk_phone",
-    "speedup": 6478.9
+    "speedup": 4536.7
   },
   {
     "query": "lookup_bk_names",
     "index": "ix_sr_bk_names",
-    "value": "0MPSN|ARJN",
-    "before_ms": 47.907,
-    "after_ms": 0.03,
+    "value": "KRX|MN",
+    "before_ms": 42.455,
+    "after_ms": 0.012,
     "before_node": "Parallel Seq Scan on source_record",
     "after_node": "Bitmap Index Scan on ix_sr_bk_names",
-    "speedup": 1596.9
+    "speedup": 3537.9
   },
   {
     "query": "lookup_bk_dob_initials",
     "index": "ix_sr_bk_dob_initials",
-    "value": "1935-04-04|hl",
-    "before_ms": 50.528,
-    "after_ms": 0.01,
+    "value": "1967-08-15|dt",
+    "before_ms": 49.053,
+    "after_ms": 0.031,
     "before_node": "Parallel Seq Scan on source_record",
     "after_node": "Index Scan on ix_sr_bk_dob_initials",
-    "speedup": 5052.8
+    "speedup": 1582.4
   },
   {
     "query": "lookup_bk_member",
     "index": "ix_sr_bk_member",
-    "value": "0018",
-    "before_ms": 58.926,
-    "after_ms": 0.01,
+    "value": "0021",
+    "before_ms": 45.418,
+    "after_ms": 0.026,
     "before_node": "Parallel Seq Scan on source_record",
     "after_node": "Index Scan on ix_sr_bk_member",
-    "speedup": 5892.6
+    "speedup": 1746.8
   },
   {
     "query": "lookup_bk_post_initials",
     "index": "ix_sr_bk_post_initials",
-    "value": "110010|gp",
-    "before_ms": 60.682,
-    "after_ms": 0.01,
+    "value": "588798|mr",
+    "before_ms": 45.295,
+    "after_ms": 0.028,
     "before_node": "Parallel Seq Scan on source_record",
     "after_node": "Index Scan on ix_sr_bk_post_initials",
-    "speedup": 6068.2
+    "speedup": 1617.7
+  },
+  {
+    "query": "lookup_bk_email",
+    "index": "ix_sr_bk_email",
+    "value": "adevi420@outlook.com",
+    "before_ms": 46.571,
+    "after_ms": 0.008,
+    "before_node": "Parallel Seq Scan on source_record",
+    "after_node": "Index Scan on ix_sr_bk_email",
+    "speedup": 5821.4
   },
   {
     "query": "fuzzy_name",
     "index": "ix_sr_fullname_trgm",
-    "value": "nisa devi deshpande",
-    "before_ms": 287.834,
-    "after_ms": 13.718,
+    "value": "xit k chad",
+    "before_ms": 190.22,
+    "after_ms": 10.66,
     "before_node": "Parallel Seq Scan on source_record",
     "after_node": "Bitmap Index Scan on ix_sr_fullname_trgm",
-    "speedup": 21.0
+    "speedup": 17.8
   },
   {
     "query": "batch_records",
     "index": "ix_sr_batch",
-    "value": "late-demo",
-    "before_ms": 38.989,
-    "after_ms": 0.309,
+    "value": "load-20261214T201702039069",
+    "before_ms": 42.118,
+    "after_ms": 5.64,
     "before_node": "Seq Scan on source_record",
-    "after_node": "Index Scan on ix_sr_batch",
-    "speedup": 126.2
+    "after_node": "Bitmap Index Scan on ix_sr_batch",
+    "speedup": 7.5
   },
   {
     "query": "entity_records",
     "index": "ix_link_entity",
-    "value": "551",
-    "before_ms": 10.44,
-    "after_ms": 0.016,
+    "value": "845",
+    "before_ms": 2.899,
+    "after_ms": 0.009,
     "before_node": "Seq Scan on record_entity_link",
     "after_node": "Index Scan on ix_link_entity",
-    "speedup": 652.5
+    "speedup": 322.1
   },
   {
     "query": "open_reviews",
     "index": "ix_review_open",
     "value": "None",
-    "before_ms": 17.688,
-    "after_ms": 0.039,
-    "before_node": "Parallel Seq Scan on review_queue",
+    "before_ms": 1.31,
+    "after_ms": 0.024,
+    "before_node": "Seq Scan on review_queue",
     "after_node": "Index Scan on ix_review_open",
-    "speedup": 453.5
+    "speedup": 54.6
   }
 ]

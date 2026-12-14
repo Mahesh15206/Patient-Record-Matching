@@ -23,7 +23,8 @@ OUT = ROOT / "docs" / "query_plans"
 
 # query file -> index it relies on
 INDEX_FOR = {f"lookup_{k}": f"ix_sr_{k}" for k in (
-    "bk_lastmeta_by", "bk_firstmeta_md", "bk_phone", "bk_names", "bk_dob_initials", "bk_member", "bk_post_initials")}
+    "bk_lastmeta_by", "bk_firstmeta_md", "bk_phone", "bk_names", "bk_dob_initials", "bk_member", "bk_post_initials",
+    "bk_email")}
 INDEX_FOR |= {"fuzzy_name": "ix_sr_fullname_trgm", "batch_records": "ix_sr_batch",
               "entity_records": "ix_link_entity", "open_reviews": "ix_review_open"}
 

@@ -1,46 +1,55 @@
 {
-  "records": 175287,
-  "true_pairs": 270981,
-  "candidate_pairs": 5680065,
-  "all_possible_pairs": 15362678541,
-  "recall": 0.9822,
-  "reduction_ratio": 0.99963,
+  "records": 157928,
+  "true_pairs": 275140,
+  "candidate_pairs": 4079254,
+  "all_possible_pairs": 12470547628,
+  "recall": 0.9735,
+  "reduction_ratio": 0.999673,
   "per_key": {
     "bk_lastmeta_by": {
-      "pairs": 2269861,
-      "recall_alone": 0.5979,
-      "true_pairs_found_only_by_this_key": 1678
+      "pairs": 2097123,
+      "recall_alone": 0.6236,
+      "true_pairs_found_only_by_this_key": 1332
     },
     "bk_firstmeta_md": {
-      "pairs": 545591,
-      "recall_alone": 0.5457,
-      "true_pairs_found_only_by_this_key": 1949
+      "pairs": 448013,
+      "recall_alone": 0.5142,
+      "true_pairs_found_only_by_this_key": 1221
     },
     "bk_phone": {
-      "pairs": 168722,
-      "recall_alone": 0.5776,
-      "true_pairs_found_only_by_this_key": 6611
+      "pairs": 232635,
+      "recall_alone": 0.5545,
+      "true_pairs_found_only_by_this_key": 4082
     },
     "bk_names": {
-      "pairs": 2926614,
-      "recall_alone": 0.6847,
-      "true_pairs_found_only_by_this_key": 5287
+      "pairs": 1687205,
+      "recall_alone": 0.6797,
+      "true_pairs_found_only_by_this_key": 11894
     },
     "bk_dob_initials": {
-      "pairs": 210199,
-      "recall_alone": 0.7502,
-      "true_pairs_found_only_by_this_key": 2245
+      "pairs": 218172,
+      "recall_alone": 0.7532,
+      "true_pairs_found_only_by_this_key": 1519
     },
     "bk_member": {
-      "pairs": 66371,
-      "recall_alone": 0.115,
-      "true_pairs_found_only_by_this_key": 635
+      "pairs": 56884,
+      "recall_alone": 0.1288,
+      "true_pairs_found_only_by_this_key": 1056
     },
     "bk_post_initials": {
-      "pairs": 286063,
-      "recall_alone": 0.4898,
-      "true_pairs_found_only_by_this_key": 2497
+      "pairs": 178962,
+      "recall_alone": 0.6022,
+      "true_pairs_found_only_by_this_key": 2459
+    },
+    "bk_email": {
+      "pairs": 3497,
+      "recall_alone": 0.0083,
+      "true_pairs_found_only_by_this_key": 32
     }
   },
-  "seconds": 119.1
+  "seconds": 120.3,
+  "truth_files": [
+    "data/truth/history_truth.csv",
+    "data/truth/dev_truth.csv"
+  ]
 }

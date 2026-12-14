@@ -1,28 +1,28 @@
 # entity_records
 
-Index: `ix_link_entity` · sample value: `551` · median of 5 runs
+Index: `ix_link_entity` · sample value: `845` · median of 5 runs
 
 ```sql
 SELECT record_id, confidence FROM record_entity_link WHERE entity_id = %(value)s
 ```
 
-## Before (index dropped): 10.44 ms
+## Before (index dropped): 2.90 ms
 
 ```
-Seq Scan on record_entity_link  (cost=0.00..4182.09 rows=4 width=16) (actual time=0.035..10.527 rows=4 loops=1)
-  Filter: (entity_id = '551'::smallint)
-  Rows Removed by Filter: 175283
-  Buffers: shared hit=1991
-Planning Time: 0.037 ms
-Execution Time: 10.539 ms
+Seq Scan on record_entity_link  (cost=0.00..1064.05 rows=4 width=39) (actual time=0.031..2.889 rows=5 loops=1)
+  Filter: (entity_id = '845'::smallint)
+  Rows Removed by Filter: 39999
+  Buffers: shared hit=564
+Planning Time: 0.033 ms
+Execution Time: 2.899 ms
 ```
 
-## After (with index): 0.02 ms
+## After (with index): 0.01 ms
 
 ```
-Index Scan using ix_link_entity on record_entity_link  (cost=0.42..19.71 rows=4 width=16) (actual time=0.006..0.008 rows=4 loops=1)
-  Index Cond: (entity_id = '551'::smallint)
-  Buffers: shared hit=6
-Planning Time: 0.026 ms
-Execution Time: 0.012 ms
+Index Scan using ix_link_entity on record_entity_link  (cost=0.29..15.66 rows=4 width=39) (actual time=0.002..0.003 rows=5 loops=1)
+  Index Cond: (entity_id = '845'::smallint)
+  Buffers: shared hit=3
+Planning Time: 0.014 ms
+Execution Time: 0.006 ms
 ```

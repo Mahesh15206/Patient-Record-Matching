@@ -1,36 +1,36 @@
 # lookup_bk_firstmeta_md
 
-Index: `ix_sr_bk_firstmeta_md` · sample value: `0MS|06-05` · median of 5 runs
+Index: `ix_sr_bk_firstmeta_md` · sample value: `JRK|02-01` · median of 5 runs
 
 ```sql
 SELECT record_id FROM source_record WHERE bk_firstmeta_md = %(value)s
 ```
 
-## Before (index dropped): 48.15 ms
+## Before (index dropped): 45.26 ms
 
 ```
-Gather  (cost=1000.00..15511.39 rows=6 width=12) (actual time=2.130..47.580 rows=10 loops=1)
+Gather  (cost=1000.00..18194.40 rows=5 width=20) (actual time=8.051..42.416 rows=5 loops=1)
   Workers Planned: 2
   Workers Launched: 2
-  Buffers: shared hit=13589
-  ->  Parallel Seq Scan on source_record  (cost=0.00..14510.79 rows=2 width=12) (actual time=13.531..37.173 rows=3 loops=3)
-        Filter: (bk_firstmeta_md = '0MS|06-05'::text)
-        Rows Removed by Filter: 58991
-        Buffers: shared hit=13589
-Planning Time: 0.117 ms
-Execution Time: 47.606 ms
+  Buffers: shared hit=4368 read=11795 written=92
+  ->  Parallel Seq Scan on source_record  (cost=0.00..17193.90 rows=2 width=20) (actual time=24.595..34.276 rows=2 loops=3)
+        Filter: (bk_firstmeta_md = 'JRK|02-01'::text)
+        Rows Removed by Filter: 65976
+        Buffers: shared hit=4368 read=11795 written=92
+Planning Time: 0.094 ms
+Execution Time: 42.434 ms
 ```
 
-## After (with index): 0.03 ms
+## After (with index): 0.02 ms
 
 ```
-Bitmap Heap Scan on source_record  (cost=4.47..28.16 rows=6 width=12) (actual time=0.010..0.016 rows=10 loops=1)
-  Recheck Cond: (bk_firstmeta_md = '0MS|06-05'::text)
-  Heap Blocks: exact=8
-  Buffers: shared hit=11
-  ->  Bitmap Index Scan on ix_sr_bk_firstmeta_md  (cost=0.00..4.46 rows=6 width=0) (actual time=0.007..0.007 rows=10 loops=1)
-        Index Cond: (bk_firstmeta_md = '0MS|06-05'::text)
+Bitmap Heap Scan on source_record  (cost=4.46..24.26 rows=5 width=20) (actual time=0.005..0.007 rows=5 loops=1)
+  Recheck Cond: (bk_firstmeta_md = 'JRK|02-01'::text)
+  Heap Blocks: exact=4
+  Buffers: shared hit=7
+  ->  Bitmap Index Scan on ix_sr_bk_firstmeta_md  (cost=0.00..4.46 rows=5 width=0) (actual time=0.003..0.004 rows=5 loops=1)
+        Index Cond: (bk_firstmeta_md = 'JRK|02-01'::text)
         Buffers: shared hit=3
-Planning Time: 0.048 ms
-Execution Time: 0.023 ms
+Planning Time: 0.026 ms
+Execution Time: 0.011 ms
 ```

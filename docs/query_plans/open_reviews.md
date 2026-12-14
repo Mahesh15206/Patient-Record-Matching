@@ -10,35 +10,29 @@ ORDER BY created_at
 LIMIT 50
 ```
 
-## Before (index dropped): 17.69 ms
+## Before (index dropped): 1.31 ms
 
 ```
-Limit  (cost=5456.56..5462.31 rows=50 width=68) (actual time=12.420..15.765 rows=50 loops=1)
-  Buffers: shared hit=2837
-  ->  Gather Merge  (cost=5456.56..6103.78 rows=5628 width=68) (actual time=12.418..15.756 rows=50 loops=1)
-        Workers Planned: 1
-        Workers Launched: 1
-        Buffers: shared hit=2837
-        ->  Sort  (cost=4456.55..4470.62 rows=5628 width=68) (actual time=10.437..10.441 rows=44 loops=2)
-              Sort Key: created_at
-              Sort Method: top-N heapsort  Memory: 36kB
-              Buffers: shared hit=2837
-              Worker 0:  Sort Method: top-N heapsort  Memory: 36kB
-              ->  Parallel Seq Scan on review_queue  (cost=0.00..4269.59 rows=5628 width=68) (actual time=0.011..9.306 rows=4986 loops=2)
-                    Filter: (status = 'open'::text)
-                    Rows Removed by Filter: 95014
-                    Buffers: shared hit=2799
-Planning Time: 0.140 ms
-Execution Time: 15.793 ms
+Limit  (cost=250.25..250.37 rows=50 width=141) (actual time=1.172..1.179 rows=50 loops=1)
+  Buffers: shared hit=82
+  ->  Sort  (cost=250.25..259.45 rows=3680 width=141) (actual time=1.171..1.174 rows=50 loops=1)
+        Sort Key: created_at
+        Sort Method: top-N heapsort  Memory: 37kB
+        Buffers: shared hit=82
+        ->  Seq Scan on review_queue  (cost=0.00..128.00 rows=3680 width=141) (actual time=0.003..0.522 rows=3680 loops=1)
+              Filter: (status = 'open'::text)
+              Buffers: shared hit=82
+Planning Time: 0.033 ms
+Execution Time: 1.190 ms
 ```
 
-## After (with index): 0.04 ms
+## After (with index): 0.02 ms
 
 ```
-Limit  (cost=0.29..60.32 rows=50 width=68) (actual time=0.005..0.027 rows=50 loops=1)
-  Buffers: shared hit=52
-  ->  Index Scan using ix_review_open on review_queue  (cost=0.29..11487.39 rows=9567 width=68) (actual time=0.005..0.022 rows=50 loops=1)
-        Buffers: shared hit=52
-Planning Time: 0.025 ms
-Execution Time: 0.035 ms
+Limit  (cost=0.28..2.46 rows=50 width=141) (actual time=0.004..0.014 rows=50 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using ix_review_open on review_queue  (cost=0.28..160.48 rows=3680 width=141) (actual time=0.003..0.010 rows=50 loops=1)
+        Buffers: shared hit=4
+Planning Time: 0.021 ms
+Execution Time: 0.021 ms
 ```
