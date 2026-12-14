@@ -1,0 +1,21 @@
+.env
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# data and large artefacts stay out of git
+data/raw/*
+data/interim/*
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+models/*.txt
+!models/.gitkeep
+
+.DS_Store
+.vscode/
+.idea/
