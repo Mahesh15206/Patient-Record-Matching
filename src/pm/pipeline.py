@@ -8,55 +8,324 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
+import uuid
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from pm import db
+from pm.blocking import candidates
+from pm.config import ROOT, settings
+from pm.contracts import ASSIGNMENT_COLUMNS
+from pm.evaluation import error_analysis, metrics
+from pm.ingest import adapters, load
+from pm.matching import cluster, features, score, train
+from pm.normalize import normalize
+from pm.persist import links
 
 log = logging.getLogger("pm.pipeline")
 
 
-def run_load(input_dir: str) -> None:
-    from pm.ingest.run import run_load as load   # Member 1: adapters -> normalize -> load_records
-
-    batch_id, records = load(input_dir)
-    log.info("loaded %d records as batch %s", len(records), batch_id)
+def new_batch() -> str:
+    return f"batch-{uuid.uuid4().hex[:12]}"
 
 
-def run_train() -> None:
-    raise NotImplementedError("train: candidates -> features -> train_model -> save model")
+def _resolve_path(path_str: str | Path) -> Path:
+    p = Path(path_str)
+    return p if p.is_absolute() else (ROOT / p)
 
 
-def run_predict(input_path: str, output_path: str) -> None:
-    raise NotImplementedError("predict: see PROJECT_PLAN.md section 14")
+def _name_stats_path(cfg: dict[str, Any]) -> Path:
+    model_path = _resolve_path(cfg["paths"]["model_path"])
+    return model_path.parent / "name_stats.json"
 
 
-def run_evaluate() -> None:
-    raise NotImplementedError("evaluate: metrics + error analysis -> reports/")
+def _load_or_default_model(cfg: dict[str, Any]) -> tuple[train.Model, features.NameStats]:
+    model_path = _resolve_path(cfg["paths"]["model_path"])
+    meta_path = _resolve_path(cfg["paths"]["model_meta_path"])
+    stats = train.load_name_stats(_name_stats_path(cfg))
+    if meta_path.exists():
+        model = train.Model.load(model_path, meta_path)
+    else:
+        log.warning("No trained model found at %s; falling back to baseline rule scorer.", meta_path)
+        model = train.Model(
+            model_type="rules",
+            feature_columns=list(features.FEATURE_COLUMNS),
+            model_version=f"rules-{train.default_model_version()}",
+            trained_at="",
+        )
+    return model, stats
+
+
+def _load_raw_and_normalize(input_path: str | Path, source: str = "auto") -> tuple[pd.DataFrame, pd.DataFrame]:
+    p = _resolve_path(input_path)
+    if p.is_dir():
+        csvs = sorted(p.glob("*.csv"))
+        if not csvs:
+            raise FileNotFoundError(f"No CSV files found in {p}")
+        raw_frames = [adapters.load_source(str(csv_file), source=source) for csv_file in csvs]
+        raw = pd.concat(raw_frames, ignore_index=True)
+    else:
+        raw = adapters.load_source(str(p), source=source)
+    recs = normalize.normalize_df(raw, source=source)
+    return raw, recs
+
+
+def write_predictions(assignments: pd.DataFrame, output_path: str | Path) -> Path:
+    out_p = _resolve_path(output_path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    cols = [c for c in ASSIGNMENT_COLUMNS if c in assignments.columns]
+    assignments[cols].to_csv(out_p, index=False)
+    log.info("Wrote %d assignments to %s", len(assignments), out_p)
+    return out_p
+
+
+def run_load(input_dir: str, source: str = "auto") -> str:
+    from pm.ingest.run import run_load as m1_run_load
+
+    batch_id, records = m1_run_load(str(_resolve_path(input_dir)))
+    log.info("Loaded %d normalized records into batch %s", len(records), batch_id)
+    return batch_id
+
+
+def run_train(
+    input_path: str | None = None,
+    truth_path: str | None = None,
+    source: str = "auto",
+    model_type: str = "lightgbm",
+) -> dict[str, Any]:
+    cfg = settings()
+    raw_dir = input_path or cfg["paths"]["raw_dir"]
+    raw, recs = _load_raw_and_normalize(raw_dir, source=source)
+
+    if truth_path:
+        truth = pd.read_csv(_resolve_path(truth_path), dtype={"record_id": str})
+    elif "entity_id" in raw.columns:
+        truth = pd.DataFrame(
+            {"record_id": recs["record_id"].astype(str), "entity_id": raw["entity_id"].values}
+        )
+    else:
+        raise RuntimeError("Training requires --truth CSV or an 'entity_id' column in dev data.")
+
+    recs_with_truth = recs.merge(truth[["record_id", "entity_id"]], on="record_id", how="inner")
+    n_folds = int(cfg.get("training", {}).get("n_folds", 5))
+    folds = train.split_records_by_entity(recs_with_truth, entity_col="entity_id", n_splits=n_folds)
+    train_recs, val_recs = folds[0]
+    train_truth = train_recs[["record_id", "entity_id"]].copy()
+    val_truth = val_recs[["record_id", "entity_id"]].copy()
+
+    name_stats = features.compute_name_stats(train_recs)
+    max_block = int(cfg.get("blocking", {}).get("max_block_size", 300))
+    train_pairs = candidates.generate_candidates_inmemory(train_recs, max_block_size=max_block)
+    val_pairs = candidates.generate_candidates_inmemory(val_recs, max_block_size=max_block)
+
+    train_feats = features.build_features(train_pairs, train_recs, name_stats)
+    val_feats = features.build_features(val_pairs, val_recs, name_stats)
+
+    y_train, g_train = train.build_pair_labels_and_groups(train_pairs, train_truth)
+    y_val, _ = train.build_pair_labels_and_groups(val_pairs, val_truth)
+
+    comparison: dict[str, dict[str, float]] = {}
+    trained_models: dict[str, train.Model] = {}
+    for candidate_type in ("rules", "logistic", "lightgbm"):
+        mdl = train.train_model(train_feats, y_train, g_train, model_type=candidate_type)
+        trained_models[candidate_type] = mdl
+        val_scored = score.score_pairs(mdl, val_feats)
+        val_assign, _ = cluster.cluster(
+            val_recs["record_id"].astype(str).tolist(),
+            val_scored,
+            cfg.get("matching", {}),
+            records=val_recs,
+        )
+        prf = metrics.pairwise_prf(val_assign, val_truth)
+        comparison[candidate_type] = {
+            "pr_auc": metrics.pair_pr_auc(y_val, val_scored["prob"]) if not val_scored.empty else 0.0,
+            **prf,
+        }
+
+    chosen_model = trained_models.get(model_type, trained_models["lightgbm"])
+    val_scored_chosen = score.score_pairs(chosen_model, val_feats)
+    best_cfg, tuned_prf = metrics.tune_thresholds(
+        val_recs["record_id"].astype(str).tolist(),
+        val_scored_chosen,
+        val_truth,
+        cluster.cluster,
+        records=val_recs,
+    )
+
+    full_pairs = candidates.generate_candidates_inmemory(recs_with_truth, max_block_size=max_block)
+    full_stats = features.compute_name_stats(recs_with_truth)
+    full_feats = features.build_features(full_pairs, recs_with_truth, full_stats)
+    y_full, g_full = train.build_pair_labels_and_groups(full_pairs, truth)
+    final_model = train.train_model(full_feats, y_full, g_full, model_type=model_type)
+
+    model_path = _resolve_path(cfg["paths"]["model_path"])
+    meta_path = _resolve_path(cfg["paths"]["model_meta_path"])
+    train.save_name_stats(full_stats, _name_stats_path(cfg))
+    final_model.save(
+        model_path=model_path,
+        meta_path=meta_path,
+        extra_meta={
+            "thresholds": {
+                "t_link": best_cfg.t_link,
+                "t_strong": best_cfg.t_strong,
+                "t_low": best_cfg.t_low,
+                "max_cluster_size": best_cfg.max_size,
+            },
+            "validation_metrics": tuned_prf,
+            "model_comparison": comparison,
+        },
+    )
+
+    report = {
+        "model_version": final_model.model_version,
+        "model_comparison": comparison,
+        "tuned_thresholds": {
+            "t_link": best_cfg.t_link,
+            "t_strong": best_cfg.t_strong,
+            "t_low": best_cfg.t_low,
+            "max_cluster_size": best_cfg.max_size,
+        },
+        "validation_metrics": tuned_prf,
+        "blocking_val": metrics.blocking_recall(val_pairs, val_truth, total_records=len(val_recs)),
+    }
+    reports_dir = _resolve_path(cfg["paths"]["reports_dir"])
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    (reports_dir / "metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    log.info("Training complete (%s); val F1=%.4f", final_model.model_version, tuned_prf["f1"])
+    return report
+
+
+def run_predict(input_path: str, output_path: str, source: str = "auto") -> pd.DataFrame:
+    """Run full prediction pipeline and persist assignments & review items (Section 14)."""
+    cfg = settings()
+    model, name_stats = _load_or_default_model(cfg)
+
+    with db.connect() as conn:
+        raw = adapters.load_source(str(_resolve_path(input_path)), source=source)
+        recs = normalize.normalize_df(raw, source=source)
+        batch_id = new_batch()
+        loaded = load.load_records(conn, recs, batch_id=batch_id)
+        pairs = candidates.generate_candidates(conn, batch_id=batch_id)
+        feats = features.build_features(pairs, recs, name_stats)
+        scored = score.score_pairs(model, feats)
+        assign, review = cluster.cluster(
+            recs["record_id"].astype(str).tolist(),
+            scored,
+            cfg.get("matching", {}),
+            records=recs,
+            features=feats,
+            model=model,
+        )
+        links.persist_results(conn, assign, scored, review, model.model_version)
+
+    write_predictions(assign, output_path)
+    log.info(
+        "Predict complete: loaded=%d candidates=%d entities=%d review=%d",
+        loaded,
+        len(pairs),
+        assign["entity_id"].nunique() if not assign.empty else 0,
+        len(review),
+    )
+    return assign
+
+
+def run_evaluate(
+    input_path: str | None = None,
+    truth_path: str | None = None,
+    output_report: str | None = None,
+    source: str = "auto",
+) -> dict[str, Any]:
+    """Run evaluation metrics and error analysis -> reports/."""
+    cfg = settings()
+    model, name_stats = _load_or_default_model(cfg)
+    raw, recs = _load_raw_and_normalize(input_path or cfg["paths"]["raw_dir"], source=source)
+
+    if truth_path:
+        truth = pd.read_csv(_resolve_path(truth_path), dtype={"record_id": str})
+    elif "entity_id" in raw.columns:
+        truth = pd.DataFrame(
+            {"record_id": recs["record_id"].astype(str), "entity_id": raw["entity_id"].values}
+        )
+    else:
+        raise RuntimeError("Evaluation requires --truth CSV or an 'entity_id' column in input.")
+
+    max_block = int(cfg.get("blocking", {}).get("max_block_size", 300))
+    pairs = candidates.generate_candidates_inmemory(recs, max_block_size=max_block)
+    feats = features.build_features(pairs, recs, name_stats)
+    scored = score.score_pairs(model, feats)
+    assign, review = cluster.cluster(
+        recs["record_id"].astype(str).tolist(),
+        scored,
+        cfg.get("matching", {}),
+        records=recs,
+        features=feats,
+        model=model,
+    )
+    y_true, _ = train.build_pair_labels_and_groups(pairs, truth)
+    report = {
+        "model_version": model.model_version,
+        "blocking": metrics.blocking_recall(pairs, truth, total_records=len(recs)),
+        "pair_pr_auc": metrics.pair_pr_auc(y_true, scored["prob"]) if not scored.empty else 0.0,
+        "pairwise": metrics.pairwise_prf(assign, truth),
+        "review_queue_size": len(review),
+        "error_analysis": error_analysis.analyze_errors(assign, truth, recs, scored_pairs=scored),
+    }
+
+    rep_path = _resolve_path(output_report or (Path(cfg["paths"]["reports_dir"]) / "metrics.json"))
+    rep_path.parent.mkdir(parents=True, exist_ok=True)
+    rep_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    log.info("Evaluation report written to %s (F1=%.4f)", rep_path, report["pairwise"]["f1"])
+    return report
 
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(name)s %(message)s")
     parser = argparse.ArgumentParser(prog="pm.pipeline")
     sub = parser.add_subparsers(dest="cmd", required=True)
+
     p_load = sub.add_parser("load")
     p_load.add_argument("--input", required=True)
-    sub.add_parser("train")
+    p_load.add_argument("--source", default="auto")
+
+    p_train = sub.add_parser("train")
+    p_train.add_argument("--input", default=None)
+    p_train.add_argument("--truth", default=None)
+    p_train.add_argument("--source", default="auto")
+    p_train.add_argument("--model-type", default="lightgbm", choices=["rules", "logistic", "lightgbm"])
+
     p_pred = sub.add_parser("predict")
     p_pred.add_argument("--input", required=True)
     p_pred.add_argument("--output", required=True)
-    sub.add_parser("evaluate")
-    args = parser.parse_args(argv)
+    p_pred.add_argument("--source", default="auto")
 
+    p_eval = sub.add_parser("evaluate")
+    p_eval.add_argument("--input", default=None)
+    p_eval.add_argument("--truth", default=None)
+    p_eval.add_argument("--output", default=None)
+    p_eval.add_argument("--source", default="auto")
+
+    args = parser.parse_args(argv)
     try:
         if args.cmd == "load":
-            run_load(args.input)
+            run_load(args.input, source=args.source)
         elif args.cmd == "train":
-            run_train()
+            run_train(args.input, truth_path=args.truth, source=args.source, model_type=args.model_type)
         elif args.cmd == "predict":
-            run_predict(args.input, args.output)
+            run_predict(args.input, args.output, source=args.source)
         elif args.cmd == "evaluate":
-            run_evaluate()
-    except RuntimeError as exc:   # clear message instead of a traceback for known failures
+            run_evaluate(
+                args.input,
+                truth_path=args.truth,
+                output_report=args.output,
+                source=args.source,
+            )
+    except RuntimeError as exc:
         log.error("%s", exc)
         return 1
     return 0
