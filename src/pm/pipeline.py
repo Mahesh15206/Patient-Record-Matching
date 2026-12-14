@@ -297,6 +297,8 @@ def run_evaluate(
     rep_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     eval_doc_path = _resolve_path("docs/evaluation.md") if not output_report else rep_path.with_suffix(".md")
     eval_report.render_evaluation_markdown(report, out_path=eval_doc_path)
+    eval_report.render_feature_importance_svg(feat_imp, out_path=rep_path.parent / "feature_importance.svg")
+    eval_report.render_threshold_curve_svg(curve, out_path=rep_path.parent / "threshold_curve.svg")
     log.info("Evaluation report written to %s (F1=%.4f)", rep_path, report["pairwise"]["f1"])
     return report
 

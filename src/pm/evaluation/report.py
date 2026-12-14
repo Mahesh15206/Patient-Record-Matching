@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -254,4 +255,103 @@ def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "d
     p = Path(out_path)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("\n".join(lines), encoding="utf-8")
+    return p
+
+
+def render_feature_importance_svg(
+    feat_imp: list[dict[str, Any]],
+    out_path: str | Path = "reports/feature_importance.svg",
+    top_n: int = 12,
+) -> Path:
+    """Render a dependency-free SVG horizontal bar chart of LightGBM gain importance."""
+    items = feat_imp[:top_n]
+    width, bar_h, pad_l, pad_r, pad_t = 760, 26, 210, 80, 42
+    height = pad_t + max(len(items), 1) * bar_h + 24
+    max_val = max((float(x.get("importance", 0.0)) for x in items), default=1.0) or 1.0
+    plot_w = width - pad_l - pad_r
+
+    svg = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            'style="font-family:Arial,sans-serif;background:#fff">'
+        ),
+        (
+            f'<text x="{pad_l}" y="26" font-size="15" font-weight="bold" fill="#111">'
+            "LightGBM Feature Importance (Gain)</text>"
+        ),
+    ]
+    for idx, item in enumerate(items):
+        y = pad_t + idx * bar_h
+        val = float(item.get("importance", 0.0))
+        bw = (val / max_val) * plot_w
+        name = escape(str(item.get("feature", "")))
+        svg.append(
+            f'<text x="{pad_l - 8}" y="{y + 16}" font-size="12" text-anchor="end" fill="#222">{name}</text>'
+        )
+        svg.append(
+            f'<rect x="{pad_l}" y="{y + 4}" width="{bw:.1f}" height="16" rx="3" fill="#2563eb"/>'
+        )
+        svg.append(
+            f'<text x="{pad_l + bw + 6:.1f}" y="{y + 16}" font-size="11" fill="#444">{val:.1f}</text>'
+        )
+    svg.append("</svg>")
+
+    p = Path(out_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("\n".join(svg), encoding="utf-8")
+    return p
+
+
+def render_threshold_curve_svg(
+    curve: list[dict[str, float]],
+    out_path: str | Path = "reports/threshold_curve.svg",
+) -> Path:
+    """Render a dependency-free SVG chart of Precision, Recall, and F1 vs t_link."""
+    width, height = 680, 320
+    pad_l, pad_r, pad_t, pad_b = 60, 120, 40, 45
+    plot_w = width - pad_l - pad_r
+    plot_h = height - pad_t - pad_b
+
+    svg = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            'style="font-family:Arial,sans-serif;background:#fff">'
+        ),
+        (
+            f'<text x="{pad_l}" y="24" font-size="15" font-weight="bold" fill="#111">'
+            "Post-Clustering P/R/F1 vs t_link</text>"
+        ),
+        f'<line x1="{pad_l}" y1="{pad_t}" x2="{pad_l}" y2="{pad_t + plot_h}" stroke="#999"/>',
+        f'<line x1="{pad_l}" y1="{pad_t + plot_h}" x2="{pad_l + plot_w}" y2="{pad_t + plot_h}" stroke="#999"/>',
+    ]
+
+    if curve:
+        xs = [float(r["t_link"]) for r in curve]
+        x_min, x_max = min(xs), max(xs)
+        x_span = (x_max - x_min) or 1.0
+
+        def _xy(t_val: float, y_val: float) -> tuple[float, float]:
+            px = pad_l + ((t_val - x_min) / x_span) * plot_w
+            py = pad_t + (1.0 - max(0.0, min(1.0, y_val))) * plot_h
+            return px, py
+
+        for r in curve:
+            px, _ = _xy(float(r["t_link"]), 0.0)
+            svg.append(
+                f'<text x="{px:.1f}" y="{pad_t + plot_h + 18}" font-size="11" '
+                f'text-anchor="middle" fill="#333">{r["t_link"]:.2f}</text>'
+            )
+
+        series = [("precision", "#16a34a", "Precision"), ("recall", "#ea580c", "Recall"), ("f1", "#2563eb", "F1")]
+        for idx, (key, color, label) in enumerate(series):
+            pts = " ".join(f"{_xy(float(r['t_link']), float(r[key]))[0]:.1f},{_xy(float(r['t_link']), float(r[key]))[1]:.1f}" for r in curve)
+            svg.append(f'<polyline fill="none" stroke="{color}" stroke-width="2.5" points="{pts}"/>')
+            ly = pad_t + 16 + idx * 20
+            svg.append(f'<line x1="{pad_l + plot_w + 15}" y1="{ly}" x2="{pad_l + plot_w + 35}" y2="{ly}" stroke="{color}" stroke-width="2.5"/>')
+            svg.append(f'<text x="{pad_l + plot_w + 42}" y="{ly + 4}" font-size="12" fill="#222">{label}</text>')
+
+    svg.append("</svg>")
+    p = Path(out_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("\n".join(svg), encoding="utf-8")
     return p
