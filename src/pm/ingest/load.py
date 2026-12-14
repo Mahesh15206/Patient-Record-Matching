@@ -88,6 +88,11 @@ def load_records(conn, records: pd.DataFrame, batch_id: str) -> int:
                 "ON CONFLICT (record_id) DO NOTHING"
             )
             inserted = cur.rowcount
+            if inserted:
+                # refresh planner statistics in the same transaction: the batch-scoped blocking joins run
+                # right after a load, and with stale statistics PostgreSQL assumes the new batch is tiny
+                # and picks a plan that ran for over 10 minutes on a 40k-record batch
+                cur.execute("ANALYZE source_record")
     skipped = len(records) - inserted
     log.info("batch %s: inserted %d records, skipped %d already loaded", batch_id, inserted, skipped)
     return inserted
