@@ -22,12 +22,12 @@ CREATE TABLE IF NOT EXISTS source_record (
   member_no_partial  TEXT CHECK (member_no_partial IS NULL OR member_no_partial ~ '^[0-9]+$'),
   record_date        DATE,
   bk_lastmeta_by     TEXT,
-  bk_firstmeta_dob   TEXT,
+  bk_firstmeta_md   TEXT,
   bk_phone           TEXT,
-  bk_tokens_by       TEXT,
-  bk_dob_swap        TEXT,
+  bk_names       TEXT,
+  bk_dob_initials        TEXT,
   bk_member          TEXT,
-  bk_post_fi_by      TEXT,
+  bk_post_initials      TEXT,
   loaded_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

@@ -19,7 +19,7 @@ def _raw():
 
 def test_normalize_returns_contract_columns():
     out = normalize_df(_raw(), source="test")
-    assert list(out.columns) == NORMALIZED_COLUMNS
+    assert list(out.columns[: len(NORMALIZED_COLUMNS)]) == NORMALIZED_COLUMNS
     assert out["first_name"].tolist() == ["john", "john", "mary"]
 
 

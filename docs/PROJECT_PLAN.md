@@ -178,7 +178,10 @@ def generate_candidates(conn, batch_id: str | None = None) -> pd.DataFrame  # bl
 def candidates_for_record(conn, rec: dict, limit: int = 200) -> pd.DataFrame  # single record (API / incremental)
 def fetch_records(conn, record_ids: list[str]) -> pd.DataFrame           # db.py -> 3.1
 def persist_results(conn, assignments, scored_pairs, review_items, model_version) -> None  # one transaction
-def link_incremental(conn, new_records: pd.DataFrame, scorer, clusterer) -> pd.DataFrame  # persist/incremental.py
+def link_incremental(conn, new_records, scorer, model_version, batch_id=None) -> pd.DataFrame  # persist/incremental.py
+# scorer(candidate_pairs, records) -> ScoredPairs (+ optional "reason" column)  <- Member 2 provides this
+# API helpers (persist/links.py): entity_records(conn, id), entity_of(conn, ids),
+#   list_review(conn, status, limit), resolve_review(conn, review_id, accept)
 
 # ---- Member 2 ----
 def build_features(pairs: pd.DataFrame, records: pd.DataFrame, stats: NameStats) -> pd.DataFrame
@@ -226,12 +229,12 @@ Compute the keys in Python while normalising, store them as columns, and **join 
 | key | definition | catches |
 |---|---|---|
 | `bk_lastmeta_by` | last_metaphone + birth_year | spelling variants |
-| `bk_firstmeta_dob` | first_metaphone + dob | surname changes (marriage) |
+| `bk_firstmeta_md` | first_metaphone + birth month-day | surname changes, wrong birth year |
 | `bk_phone` | last 7 phone digits | everything else differs |
-| `bk_tokens_by` | first 2 sorted-name tokens + birth_year | swapped first/last |
-| `bk_dob_swap` | dob with day/month swapped (only when ambiguous) + last initial | dd/mm vs mm/dd |
+| `bk_names` | sorted metaphones of canonical first + last name | swapped names, nicknames, missing DOB |
+| `bk_dob_initials` | DOB (day/month-swap tolerant) + sorted initials | typos in both names, dd/mm vs mm/dd |
 | `bk_member` | member_no_partial | partial insurance id |
-| `bk_post_fi_by` | postcode + first initial + birth_year | typos in both names |
+| `bk_post_initials` | postcode + sorted initials | typos in names together with a wrong birth year |
 
 **Batch candidate SQL (one pass per key, then de-duplicate):**
 ```sql
@@ -276,8 +279,8 @@ CREATE TABLE source_record (
   phone              TEXT CHECK (phone IS NULL OR phone ~ '^[0-9]{7,10}$'),
   address_norm       TEXT, postcode TEXT, member_no_partial TEXT,
   record_date        DATE,
-  bk_lastmeta_by TEXT, bk_firstmeta_dob TEXT, bk_phone TEXT, bk_tokens_by TEXT,
-  bk_dob_swap TEXT, bk_member TEXT, bk_post_fi_by TEXT,
+  bk_lastmeta_by TEXT, bk_firstmeta_md TEXT, bk_phone TEXT, bk_names TEXT,
+  bk_dob_initials TEXT, bk_member TEXT, bk_post_initials TEXT,
   loaded_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -332,9 +335,9 @@ The `record_entity_link.record_id` primary key enforces "a record belongs to exa
 ```sql
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX ix_sr_bk_lastmeta_by  ON source_record (bk_lastmeta_by)  WHERE bk_lastmeta_by IS NOT NULL;
-CREATE INDEX ix_sr_bk_firstmeta_dob ON source_record (bk_firstmeta_dob) WHERE bk_firstmeta_dob IS NOT NULL;
+CREATE INDEX ix_sr_bk_firstmeta_md ON source_record (bk_firstmeta_md) WHERE bk_firstmeta_md IS NOT NULL;
 CREATE INDEX ix_sr_bk_phone        ON source_record (bk_phone)        WHERE bk_phone IS NOT NULL;
-CREATE INDEX ix_sr_bk_tokens_by    ON source_record (bk_tokens_by)    WHERE bk_tokens_by IS NOT NULL;
+CREATE INDEX ix_sr_bk_names    ON source_record (bk_names)    WHERE bk_names IS NOT NULL;
 CREATE INDEX ix_sr_bk_member       ON source_record (bk_member)       WHERE bk_member IS NOT NULL;
 CREATE INDEX ix_sr_fullname_trgm   ON source_record USING GIN (full_name gin_trgm_ops);
 CREATE INDEX ix_link_entity        ON record_entity_link (entity_id);           -- "all records of entity X"
@@ -395,7 +398,7 @@ Nothing already linked gets recomputed. Show the time and number of rows touched
 
 ## 7. Member 1 tests
 - `test_normalize.py`: "SMITH, John" → first=john, last=smith; "Dr. José Núñez" → jose nunez; DOB formats (03/04/1990 ambiguous, 1990-04-03, 3-Apr-1990); phone "+91 98765-43210" → 9876543210; junk phone → null.
-- `test_blocking.py`: swapped names share `bk_tokens_by`; a known matching pair from fixtures appears in the candidates; no self-pairs; `l < r`; block cap respected.
+- `test_blocking.py`: swapped names share `bk_names`; a known matching pair from fixtures appears in the candidates; no self-pairs; `l < r`; block cap respected.
 - `test_persist.py` (against the test DB): one entity per record is enforced; a transaction rolled back halfway leaves no partial rows; unmerge writes history.
 
 ---

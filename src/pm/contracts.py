@@ -9,12 +9,12 @@ import pandas as pd
 # 3.1 NormalizedRecords (Member 1 produces, Member 2 consumes)
 BLOCK_KEYS: list[str] = [
     "bk_lastmeta_by",    # last-name metaphone + birth year
-    "bk_firstmeta_dob",  # first-name metaphone + full DOB
+    "bk_firstmeta_md",   # first-name metaphone + birth month-day (tolerates a wrong birth year)
     "bk_phone",          # last 7 phone digits
-    "bk_tokens_by",      # first 2 sorted name tokens + birth year (swapped names)
-    "bk_dob_swap",       # day/month-swapped DOB + last initial (ambiguous DOBs only)
+    "bk_names",          # sorted phonetic codes of first + last name (swaps, nicknames, missing DOB)
+    "bk_dob_initials",   # DOB (day/month-swap tolerant) + sorted initials of first + last name
     "bk_member",         # partial insurance member number
-    "bk_post_fi_by",     # postcode + first initial + birth year
+    "bk_post_initials",  # postcode + sorted initials of first + last name
 ]
 
 NORMALIZED_COLUMNS: list[str] = [
