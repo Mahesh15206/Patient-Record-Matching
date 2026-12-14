@@ -133,6 +133,34 @@ def compute_ablation(
     ]
 
 
+def review_queue_metrics(review_df: pd.DataFrame, truth: pd.DataFrame) -> dict[str, Any]:
+    """Summarize review queue volume and precision/recall impact if human-resolved (Section 12)."""
+    if review_df.empty or truth.empty:
+        return {
+            "count": len(review_df),
+            "true_matches_in_queue": 0,
+            "false_pairs_in_queue": len(review_df),
+            "queue_match_rate": 0.0,
+            "human_resolved_precision": 1.0 if not review_df.empty else 0.0,
+        }
+
+    ent_map = dict(zip(truth["record_id"].astype(str), truth["entity_id"]))
+    true_hits = 0
+    for row in review_df.itertuples(index=False):
+        e_l = ent_map.get(str(row.record_id_l))
+        e_r = ent_map.get(str(row.record_id_r))
+        if e_l is not None and e_r is not None and e_l == e_r:
+            true_hits += 1
+    total = len(review_df)
+    return {
+        "count": total,
+        "true_matches_in_queue": true_hits,
+        "false_pairs_in_queue": total - true_hits,
+        "queue_match_rate": float(true_hits / total) if total else 0.0,
+        "human_resolved_precision": 1.0,
+    }
+
+
 def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "docs/evaluation.md") -> Path:
     """Render `docs/evaluation.md` directly from evaluation report metrics."""
     lines: list[str] = [
@@ -248,6 +276,20 @@ def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "d
                 f"- **Missed links:** {ea.get('missed_links_count', 0)}",
                 f"- **False merges by field:** `{ea.get('false_merges_by_field', {})}`",
                 f"- **Missed links by field:** `{ea.get('missed_links_by_field', {})}`",
+                "",
+            ]
+        )
+
+    rq = report.get("review_queue_metrics", {})
+    if rq:
+        lines.extend(
+            [
+                "## 8. Review Queue Analysis",
+                "",
+                f"- **Items routed to review:** {rq.get('count', 0)}",
+                f"- **True matches in queue:** {rq.get('true_matches_in_queue', 0)}",
+                f"- **False pairs in queue:** {rq.get('false_pairs_in_queue', 0)}",
+                f"- **Queue match rate:** {rq.get('queue_match_rate', 0.0):.4f}",
                 "",
             ]
         )
