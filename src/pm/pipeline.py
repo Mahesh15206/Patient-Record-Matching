@@ -23,6 +23,7 @@ from pm.blocking import candidates
 from pm.config import ROOT, settings
 from pm.contracts import ASSIGNMENT_COLUMNS
 from pm.evaluation import error_analysis, metrics
+from pm.evaluation import report as eval_report
 from pm.ingest import adapters, load
 from pm.matching import cluster, features, score, train
 from pm.normalize import normalize
@@ -268,18 +269,34 @@ def run_evaluate(
         model=model,
     )
     y_true, _ = train.build_pair_labels_and_groups(pairs, truth)
+    matching_cfg = cfg.get("matching", {})
+    curve = eval_report.threshold_curve(
+        recs["record_id"].astype(str).tolist(),
+        scored,
+        truth,
+        records=recs,
+        t_strong=float(matching_cfg.get("t_strong", 0.85)),
+        max_size=int(matching_cfg.get("max_cluster_size", 8)),
+    )
+    feat_imp = model.feature_importance(importance_type="gain").head(15).to_dict(orient="records")
+    model_comp = model.metadata.get("model_comparison", {})
     report = {
         "model_version": model.model_version,
         "blocking": metrics.blocking_recall(pairs, truth, total_records=len(recs)),
         "pair_pr_auc": metrics.pair_pr_auc(y_true, scored["prob"]) if not scored.empty else 0.0,
         "pairwise": metrics.pairwise_prf(assign, truth),
         "review_queue_size": len(review),
+        "model_comparison": model_comp,
+        "threshold_curve": curve,
+        "top_feature_importance": feat_imp,
         "error_analysis": error_analysis.analyze_errors(assign, truth, recs, scored_pairs=scored),
     }
 
     rep_path = _resolve_path(output_report or (Path(cfg["paths"]["reports_dir"]) / "metrics.json"))
     rep_path.parent.mkdir(parents=True, exist_ok=True)
     rep_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    eval_doc_path = _resolve_path("docs/evaluation.md") if not output_report else rep_path.with_suffix(".md")
+    eval_report.render_evaluation_markdown(report, out_path=eval_doc_path)
     log.info("Evaluation report written to %s (F1=%.4f)", rep_path, report["pairwise"]["f1"])
     return report
 
