@@ -182,15 +182,18 @@ def cluster(
 
     pair_probs: dict[tuple[str, str], float] = {}
     if not scored.empty:
-        for row in scored.itertuples(index=False):
-            id_l = str(row.record_id_l)
-            id_r = str(row.record_id_r)
+        keep_floor = min(conf_cfg.t_low, conf_cfg.t_link)
+        relevant = scored[scored["prob"] >= keep_floor]
+        for id_l, id_r, prob_val in zip(
+            relevant["record_id_l"].astype(str),
+            relevant["record_id_r"].astype(str),
+            relevant["prob"].astype(float),
+        ):
             if id_l == id_r:
                 continue
-            key = (min(id_l, id_r), max(id_l, id_r))
-            prob = float(row.prob)
-            if key not in pair_probs or prob > pair_probs[key]:
-                pair_probs[key] = prob
+            key = (id_l, id_r) if id_l < id_r else (id_r, id_l)
+            if key not in pair_probs or prob_val > pair_probs[key]:
+                pair_probs[key] = prob_val
 
     cannot_link_pairs: set[tuple[str, str]] = set()
     cannot_link_reasons: dict[tuple[str, str], str] = {}
