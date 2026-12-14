@@ -280,6 +280,35 @@ def run_evaluate(
     )
     feat_imp = model.feature_importance(importance_type="gain").head(15).to_dict(orient="records")
     model_comp = model.metadata.get("model_comparison", {})
+
+    ablation: list[dict[str, Any]] = []
+    recs_with_truth = recs.merge(truth[["record_id", "entity_id"]], on="record_id", how="inner")
+    if recs_with_truth["entity_id"].nunique() >= 4:
+        tr_recs, va_recs = train.split_records_by_entity(
+            recs_with_truth,
+            entity_col="entity_id",
+            n_splits=int(cfg.get("training", {}).get("n_folds", 5)),
+        )[0]
+        tr_pairs = candidates.generate_candidates_inmemory(tr_recs, max_block_size=max_block)
+        va_pairs = candidates.generate_candidates_inmemory(va_recs, max_block_size=max_block)
+        if not tr_pairs.empty and not va_pairs.empty:
+            ab_stats = features.compute_name_stats(tr_recs)
+            tr_feats = features.build_features(tr_pairs, tr_recs, ab_stats)
+            va_feats = features.build_features(va_pairs, va_recs, ab_stats)
+            y_tr, g_tr = train.build_pair_labels_and_groups(
+                tr_pairs, tr_recs[["record_id", "entity_id"]]
+            )
+            if y_tr.nunique() >= 2:
+                ablation = eval_report.compute_ablation(
+                    tr_feats,
+                    y_tr,
+                    g_tr,
+                    va_recs,
+                    va_feats,
+                    va_recs[["record_id", "entity_id"]],
+                    cfg=matching_cfg,
+                )
+
     report = {
         "model_version": model.model_version,
         "blocking": metrics.blocking_recall(pairs, truth, total_records=len(recs)),
@@ -287,6 +316,7 @@ def run_evaluate(
         "pairwise": metrics.pairwise_prf(assign, truth),
         "review_queue_size": len(review),
         "model_comparison": model_comp,
+        "ablation": ablation,
         "threshold_curve": curve,
         "top_feature_importance": feat_imp,
         "error_analysis": error_analysis.analyze_errors(assign, truth, recs, scored_pairs=scored),
