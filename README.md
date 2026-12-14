@@ -15,8 +15,8 @@ make test
 
 Try the data layer on synthetic data now:
 ```bash
-make synthetic          # ~175k records from 4 differently formatted sources, with true labels
-make load DATA=data/raw/synthetic
+make data              # ~198k synthetic records, 5 sources + late batch, sealed dev/test split (see DATA.md)
+make load               # history + dev into PostgreSQL (no labels)
 make blocking-report    # recall of blocking against the labels
 make plans              # EXPLAIN ANALYZE before/after every index
 ```
@@ -32,7 +32,7 @@ Full pipeline: `make all` (runs `db load train predict evaluate`; run `make trai
 | `src/pm/matching`, `evaluation`, `api`, `pipeline.py` | Member 2 | Features, model, clustering, evaluation, API |
 
 ## Approach
-1. **Ingest & blocking (Member 1):** Source adapters normalize heterogeneous schemas, clean names/DOBs/phones/addresses, compute 7 blocking keys, load `source_record` via `COPY`, and generate candidate pairs in indexed SQL.
+1. **Ingest & blocking (Member 1):** Source adapters normalize heterogeneous schemas, clean names/DOBs/phones/addresses, compute 8 blocking keys, load `source_record` via `COPY`, and generate candidate pairs in indexed SQL.
 2. **Pairwise scoring (Member 2):** `build_features` computes string similarities (Jaro-Winkler, Levenshtein, token-set), nickname/phonetic/swap flags, corpus name rarity (`-log(freq)`), and DOB/phone/address/member signals. Models (`rules`, `logistic`, `lightgbm`) are trained with entity-grouped validation (`GroupKFold` / `GroupShuffleSplit`) so no patient leaks across splits.
 3. **Clustering & review (Member 2):** Connected components over `prob >= t_link` are checked with hard cannot-link guardrails (gender conflict + different first name; >1-digit DOB diff + different first name) and risky components are re-split with average-linkage agglomerative clustering. Uncertain and cut pairs go to `review_queue` with plain-English reasons (`pred_contrib`).
 4. **Persistence & serving:** Assignments, scores, review items, and `entity_history` persist in one PostgreSQL transaction; `link_incremental` links late batches without recomputing history. FastAPI serves `/health`, `/version`, `/match`, `/entities/{id}`, and `/review-queue`. See [`docs/architecture.md`](docs/architecture.md) and [`docs/api.md`](docs/api.md).
@@ -46,15 +46,21 @@ PostgreSQL 16: an immutable `source_record` table (original row kept as JSONB), 
 `record_entity_link` (primary key on `record_id`, so a record belongs to exactly one entity), `candidate_pair`,
 `review_queue` and an `entity_history` audit trail. All writes are transactional.
 
-- **Blocking:** 7 keys computed during normalisation, joined in SQL. On 175k synthetic records: **98.2% of true
-  matching pairs found** while comparing 0.04% of all pairs (5.7M instead of 15.4B).
+- **Data:** ~198k synthetic records from 5 differently formatted sources, with twins, families, namesakes, old
+  addresses and sparse records; split by household into dev (20k), **sealed test (40k)** and history, with a seed
+  and a committed manifest of file hashes. Details: [`DATA.md`](DATA.md).
+- **Blocking:** 8 keys computed during normalisation, joined in SQL. On history + dev (158k records): **97.35% of
+  true matching pairs found** while comparing 0.03% of all pairs (4.1M instead of 12.5B).
 - **Indexes:** partial B-tree per blocking key + a `pg_trgm` GIN index for fuzzy names. Lookups go from ~50 ms
-  (sequential scan) to ~0.02 ms; fuzzy name search from 288 ms to 14 ms. Plans: [`docs/query_plans`](docs/query_plans/README.md).
+  (sequential scan) to ~0.02 ms; fuzzy name search from 190 ms to 11 ms. Plans: [`docs/query_plans`](docs/query_plans/README.md).
 - **Partitioning:** hash on the main blocking key, demonstrated with partition pruning (1 of 8 partitions read).
 - **Why SQL, the full schema, and the trade-offs:** [`docs/data_model.md`](docs/data_model.md). How to run and fix things: [`docs/runbook.md`](docs/runbook.md).
 
 ## Known limitations
-- Records missed by all 7 blocking keys (~1.8% on synthetic data) cannot be recovered by the pair classifier.
+
+Full list: [`docs/limitations.md`](docs/limitations.md).
+
+- Records missed by all 8 blocking keys (2.65% of true pairs on history + dev) cannot be recovered by the pair classifier.
 - Same-sex twins or family members sharing a surname, DOB, phone, and address with missing `member_no_partial` remain ambiguous without additional identifiers.
 - Single-node PostgreSQL is assumed; horizontal sharding is not configured, though hash partitioning (`sql/optional/004_partitioning.sql`) supports scaling on one node.
 

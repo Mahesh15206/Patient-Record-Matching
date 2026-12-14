@@ -3,8 +3,9 @@
 Owner: Member 1. Schema: `sql/002_schema.sql` · indexes: `sql/003_indexes.sql` · partitioning demo:
 `sql/optional/004_partitioning.sql` · query evidence: [`query_plans/`](query_plans/README.md).
 
-Numbers below come from the synthetic data set (`make synthetic`: 175,287 records, 50,000 people, 4 sources)
-and will be refreshed on the real dev data.
+Numbers below come from the generated data (`make data`: 197,932 records, 52,002 people, 5 sources; see
+[`DATA.md`](../DATA.md)). Blocking recall is measured on the history + dev truth only; the sealed test truth is
+never read for data-layer work.
 
 ## Why PostgreSQL (SQL, not NoSQL)
 
@@ -12,7 +13,7 @@ The system runs three kinds of queries, and one relational store serves all of t
 
 | Access pattern | How PostgreSQL serves it |
 |---|---|
-| Candidate generation: equality self-joins on 7 blocking keys over the whole table | set-based SQL joins, one per key, using the same partial indexes |
+| Candidate generation: equality self-joins on 8 blocking keys over the whole table | set-based SQL joins, one per key, using the same partial indexes |
 | Single-record lookup (API `/match`, late batches): equality on each key + fuzzy name | partial B-tree indexes + a `pg_trgm` GIN index |
 | Linking: one entity per record, atomic merge / unmerge with an audit trail | primary/foreign keys, CHECK constraints, transactions |
 
@@ -35,7 +36,7 @@ record_entity_link ──► entity            entity_history (create / merge / 
 
 | Table | Purpose | Key constraints |
 |---|---|---|
-| `source_record` | Every input record: original row (`raw` JSONB), normalised fields, 7 blocking keys, `batch_id` | PK `record_id` (`<source>:<id>`); CHECK on `dob` range, `gender` ∈ M/F/U, phone digits, member-number digits. Insert-only. |
+| `source_record` | Every input record: original row (`raw` JSONB), normalised fields (incl. `email`), 8 blocking keys, `batch_id` | PK `record_id` (`<source>:<id>`); CHECK on `dob` range, `gender` ∈ M/F/U, phone digits, member-number digits, email format. Insert-only. |
 | `entity` | One row per resolved person | PK; `is_active` false once merged away (never deleted, history points at it) |
 | `record_entity_link` | Which entity each record belongs to, with score, method and model version | **PK `record_id` = a record belongs to exactly one entity at a time**; FK to both sides; CHECK `confidence` ∈ [0,1], `method` ∈ model/rule/manual/singleton |
 | `candidate_pair` | Pairs produced by blocking and their model score | PK (l, r, key); CHECK `record_id_l < record_id_r` (no duplicates or self-pairs) |
@@ -49,49 +50,58 @@ runs in one transaction; `tests/test_persist.py` checks that a failure half-way 
 
 Computed in Python during normalisation (`src/pm/normalize/normalize.py`), stored as columns, joined in SQL.
 A pair is a candidate if it shares **any** key; blocks with more than 300 records are skipped for that key.
+Measured with `make blocking-report` on 157,928 loaded records (history + dev):
 
 | Key | Definition | Catches | Recall alone | True pairs found only by this key |
 |---|---|---|---:|---:|
-| `bk_lastmeta_by` | metaphone(last) + birth year | spelling variants of surname | 59.8% | 1,678 |
-| `bk_firstmeta_md` | metaphone(canonical first) + birth month-day | surname change, wrong birth year | 54.6% | 1,949 |
-| `bk_phone` | last 7 phone digits | everything else differs | 57.8% | 6,611 |
-| `bk_names` | sorted metaphones of canonical first + last | swapped names, nicknames, missing DOB | 68.5% | 5,287 |
-| `bk_dob_initials` | DOB (day/month-swap tolerant) + sorted initials | typos in both names, dd/mm vs mm/dd | 75.0% | 2,245 |
-| `bk_member` | partial insurance member number | names and DOB both noisy | 11.5% | 635 |
-| `bk_post_initials` | postcode + sorted initials | name typos plus a wrong birth year | 49.0% | 2,497 |
-| **union** | | | **98.2%** | |
+| `bk_lastmeta_by` | metaphone(last) + birth year | spelling variants of surname | 62.4% | 1,332 |
+| `bk_firstmeta_md` | metaphone(canonical first) + birth month-day | surname change, wrong birth year | 51.4% | 1,221 |
+| `bk_phone` | last 7 phone digits | everything else differs | 55.5% | 4,082 |
+| `bk_names` | sorted metaphones of canonical first + last | swapped names, nicknames, missing DOB, sparse records | 68.0% | 11,894 |
+| `bk_dob_initials` | DOB (day/month-swap tolerant) + sorted initials | typos in both names, dd/mm vs mm/dd | 75.3% | 1,519 |
+| `bk_member` | partial insurance member number | names and DOB both noisy | 12.9% | 1,056 |
+| `bk_post_initials` | postcode + sorted initials | name typos plus a wrong birth year | 60.2% | 2,459 |
+| `bk_email` | normalised email (hospital only; migration `005`) | duplicates inside the 5th source | 0.8% | 32 |
+| **union** | | | **97.35%** | |
 
-5.68 M candidate pairs instead of 15.4 billion possible pairs (reduction ratio 99.963%); 2 minutes in SQL
-(`make blocking-report`). Every key finds true pairs no other key finds, so none is redundant.
-The synthetic name pool is small (≈70 first × 62 last names), which inflates the `bk_names` and
-`bk_lastmeta_by` blocks; real data with more varied names gives far fewer pairs per key.
+4.08 M candidate pairs instead of 12.5 billion possible pairs (reduction ratio 99.967%); 2 minutes in SQL.
+Every key finds true pairs no other key finds, so none is redundant. The 2.65% never generated are mostly
+sparse records (name only) whose name is also misspelt; see [limitations](limitations.md).
 
 How the keys were chosen (measured, not assumed): the first design (last+year, first+DOB, phone, sorted
-tokens+year, ambiguous-DOB swap, member, postcode+initial+year) reached 90.7% recall. Inspecting the
-missed pairs showed swaps combined with nicknames or typos, and birth years off by one. Replacing three
-keys with the year-free, nickname- and swap-tolerant versions above raised recall to 98.2%.
+tokens+year, ambiguous-DOB swap, member, postcode+initial+year) reached 90.7% recall on an earlier synthetic
+set. Inspecting the missed pairs showed swaps combined with nicknames or typos, and birth years off by one.
+Replacing three keys with the year-free, nickname- and swap-tolerant versions above raised it to 98.2%; on the
+harder final data (sparse records, more lookalikes) it is 97.35%.
+
 
 ## Indexes
 
 Each index serves a query in `sql/queries/`; each is backed by a before/after `EXPLAIN (ANALYZE, BUFFERS)`
-on 176,984 rows in [`query_plans/README.md`](query_plans/README.md). "Before" drops the index inside a
+on 197,932 rows in [`query_plans/README.md`](query_plans/README.md). "Before" drops the index inside a
 transaction that is rolled back.
 
 | Index | Type | Serves | Before → after |
 |---|---|---|---|
-| `ix_sr_bk_*` (7) | partial B-tree (`WHERE key IS NOT NULL`) | single-record candidate lookup per key | ~50 ms parallel seq scan → ~0.02 ms index scan |
-| `ix_sr_fullname_trgm` | GIN `gin_trgm_ops` | fuzzy name search `full_name % $1` | 288 ms → 14 ms |
-| `ix_sr_batch` | B-tree | records of one (late) batch | 39 ms → 0.3 ms |
-| `ix_link_entity` | B-tree | all records of an entity | 10 ms → 0.02 ms |
-| `ix_review_open` | partial B-tree (`WHERE status = 'open'`) | oldest open review items | 18 ms → 0.04 ms |
+| `ix_sr_bk_*` (8, incl. `ix_sr_bk_email`) | partial B-tree (`WHERE key IS NOT NULL`) | single-record candidate lookup per key | 41–49 ms parallel seq scan → 0.01–0.03 ms index scan |
+| `ix_sr_fullname_trgm` | GIN `gin_trgm_ops` | fuzzy name search `full_name % $1` | 190 ms → 11 ms |
+| `ix_sr_batch` | B-tree | records of one batch (batch-scoped blocking) | 42 ms → 6 ms |
+| `ix_link_entity` | B-tree | all records of an entity | 2.9 ms → 0.01 ms |
+| `ix_review_open` | partial B-tree (`WHERE status = 'open'`) | oldest open review items | 1.3 ms → 0.02 ms |
 
-Partial indexes stay small because many keys are NULL (no phone, no member number): each blocking
-index is 2–3 MB against a 106 MB table. The batch-wide candidate join uses them too: for `bk_phone` the
-plan counts block sizes with an index-only scan on `ix_sr_bk_phone` and probes the inner side with an
+Partial indexes stay small because many keys are NULL (no phone, no member number, email only in one source):
+`ix_sr_bk_email` is 0.9 MB against a 126 MB table. The batch-wide candidate join uses them too: for `bk_phone`
+the plan counts block sizes with an index-only scan on `ix_sr_bk_phone` and probes the inner side with an
 index scan, joined to a parallel sequential scan of the outer side (a full pass is needed there anyway).
 
-When an index hurts: every insert updates 10 indexes on `source_record`. For a one-off bulk load of
+When an index hurts: every insert updates 11 indexes on `source_record`. For a one-off bulk load of
 millions of rows it is faster to load first and create the indexes afterwards.
+
+**Planner statistics matter as much as indexes.** The loader runs `ANALYZE source_record` in the same
+transaction as each load. Without it, the first batch-scoped blocking query after loading the 40k test records
+was planned with stale statistics (PostgreSQL assumed the batch was tiny) and ran for over 10 minutes; with
+fresh statistics the same query finishes in seconds.
+
 
 ## Partitioning (design + demo)
 
@@ -109,12 +119,17 @@ under 0.05 ms. At 50M+ rows the plan is **hash partitioning on `bk_lastmeta_by`*
 - **Alternative considered:** list partitioning by `source`: cheap to archive or reload one source, but
   matching is mostly *across* sources, so almost every blocking join would span all partitions.
 
-## Adapting to change
+## Adapting to change (kickoff requirements)
 
-- **New source with a different format:** add its column names to `COLUMN_ALIASES` (or one small
-  `SourceAdapter` subclass) in `src/pm/ingest/adapters.py`. Schema, blocking and everything downstream
-  are unchanged.
-- **New field to store:** one `ALTER TABLE source_record ADD COLUMN` + the column in `contracts.py`; it is
-  already preserved in `raw` JSONB in the meantime.
-- **Late batch:** `link_incremental` loads it with its own `batch_id`, looks up candidates for the new records
+- **Data-layer change: a new field.** The 5th source brings `email`. It was added as a migration,
+  [`sql/005_email.sql`](../sql/005_email.sql): two `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, a CHECK constraint
+  and one partial index. No existing table, column, index or query was rewritten; existing rows get NULL, which
+  the partial index skips. The new query pattern (lookup by email) is in `sql/queries/lookup_bk_email.sql` with
+  its plan (47 ms → 0.01 ms). On an existing database: `make migrate`.
+- **New source with a different format.** The hospital source is nested JSON with ISO date-times. The adapter
+  flattens nested JSON (`patient.name.given` → `patient_name_given`) and maps it through `COLUMN_ALIASES` in
+  `src/pm/ingest/adapters.py`; normalisation, blocking and everything downstream are unchanged.
+- **Late batch.** `link_incremental` loads it with its own `batch_id`, looks up candidates for the new records
   only (indexed), and links them to existing entities without touching existing links.
+- **A second data set that reuses record ids** (e.g. a file whose ids restart at 1) is rejected with a clear
+  error instead of being silently skipped; prediction namespaces its ids (`namespace_ids` / `strip_namespace`).
