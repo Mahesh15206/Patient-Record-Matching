@@ -37,6 +37,10 @@ def threshold_curve(
     max_size: int = 8,
 ) -> list[dict[str, float]]:
     """Evaluate pairwise precision, recall, F1, and review queue size across `t_link` values."""
+    min_keep = min(max(0.15, float(t) - 0.30) for t in thresholds) if thresholds else 0.15
+    filtered_scored = (
+        scored_pairs[scored_pairs["prob"] >= min_keep] if not scored_pairs.empty else scored_pairs
+    )
     rows: list[dict[str, float]] = []
     for t_link in thresholds:
         cfg = cluster.ClusterConfig(
@@ -45,7 +49,7 @@ def threshold_curve(
             t_low=max(0.15, float(t_link) - 0.30),
             max_size=int(max_size),
         )
-        assign, review = cluster.cluster(record_ids, scored_pairs, cfg, records=records)
+        assign, review = cluster.cluster(record_ids, filtered_scored, cfg, records=records)
         prf = metrics.pairwise_prf(assign, truth)
         rows.append(
             {
