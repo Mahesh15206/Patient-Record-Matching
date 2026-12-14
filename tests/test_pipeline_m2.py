@@ -1,4 +1,4 @@
-"""Offline smoke test of Member 2 training, prediction, and evaluation pipeline."""
+"""Offline smoke test of Member 2 training, prediction, evaluation, and scorer contract."""
 
 from __future__ import annotations
 
@@ -7,16 +7,19 @@ from pathlib import Path
 
 import pandas as pd
 
-from pm import config, db, pipeline
+from pm import db, pipeline
 from pm.blocking import candidates
+from pm.contracts import SCORED_COLUMNS
 from pm.evaluation.metrics import pairwise_prf
 from pm.ingest import adapters, load
+from pm.matching import score
+from pm.normalize import normalize
 from pm.persist import links
 
 
-def test_train_predict_evaluate_on_mini_fixture(tmp_path: Path, monkeypatch):
+def test_train_predict_evaluate_and_incremental_scorer(tmp_path: Path, monkeypatch):
     fixture_path = Path(__file__).resolve().parent / "fixtures" / "mini.csv"
-    base_cfg = config.settings()
+    base_cfg = pipeline.settings()
     test_cfg = {
         **base_cfg,
         "paths": {
@@ -29,13 +32,7 @@ def test_train_predict_evaluate_on_mini_fixture(tmp_path: Path, monkeypatch):
         },
     }
     monkeypatch.setattr(pipeline, "settings", lambda: test_cfg)
-    monkeypatch.setattr(
-        adapters,
-        "load_source",
-        lambda path, source="auto": pd.read_csv(path, dtype=str).assign(
-            record_id=lambda df: df["source"] + ":" + df["record_id"]
-        ),
-    )
+    monkeypatch.setattr(score, "settings", lambda: test_cfg)
 
     state: dict[str, object] = {}
 
@@ -52,14 +49,15 @@ def test_train_predict_evaluate_on_mini_fixture(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
         candidates,
         "generate_candidates",
-        lambda conn, batch_id=None: candidates.generate_candidates_inmemory(conn["recs"]),
+        lambda conn, batch_id=None, scope="within": candidates.generate_candidates_inmemory(conn["recs"]),
     )
     monkeypatch.setattr(
         links,
         "persist_results",
         lambda conn, assign, scored, review, model_version: state.update(
             {"assign": assign, "review": review}
-        ),
+        )
+        or {},
     )
 
     train_report = pipeline.run_train(str(fixture_path), model_type="lightgbm")
@@ -72,19 +70,28 @@ def test_train_predict_evaluate_on_mini_fixture(tmp_path: Path, monkeypatch):
     assert out_csv.exists()
     assert list(assign.columns) == ["record_id", "entity_id", "confidence"]
 
-    raw = pd.read_csv(fixture_path, dtype=str)
+    raw = adapters.load_source(str(fixture_path))
+    recs = normalize.normalize_df(raw)
     truth = pd.DataFrame(
         {
-            "record_id": [f"{s}:{r}" for s, r in zip(raw["source"], raw["record_id"])],
-            "entity_id": raw["entity_id"],
+            "record_id": recs["record_id"].astype(str),
+            "entity_id": recs["true_entity_id"].astype(str),
         }
     )
     prf = pairwise_prf(assign, truth)
-    assert prf["f1"] >= 0.80
+    assert prf["f1"] >= 0.85
 
     eval_report = pipeline.run_evaluate(
         str(fixture_path),
         output_report=str(tmp_path / "reports" / "eval.json"),
     )
     assert "error_analysis" in eval_report
-    assert eval_report["pairwise"]["f1"] >= 0.80
+    assert eval_report["pairwise"]["f1"] >= 0.85
+
+    # Verify incremental scorer contract: scorer(pairs, records) -> ScoredPairs (+ reason)
+    scorer = score.make_scorer()
+    pairs = candidates.generate_candidates_inmemory(recs)
+    scored_inc = scorer(pairs, recs)
+    assert list(scored_inc.columns[: len(SCORED_COLUMNS)]) == SCORED_COLUMNS
+    assert "reason" in scored_inc.columns
+    assert len(scored_inc) == len(pairs)

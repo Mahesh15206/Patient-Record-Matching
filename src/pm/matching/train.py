@@ -282,7 +282,7 @@ def train_model(
 
     lgb_params: dict[str, Any] = {
         "objective": "binary",
-        "metric": "average_precision",
+        "metric": "binary_logloss",
         "learning_rate": 0.05,
         "num_leaves": 31,
         "min_child_samples": 10,

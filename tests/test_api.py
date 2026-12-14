@@ -9,34 +9,9 @@ from pm import db
 from pm.api.app import app, get_conn
 from pm.blocking import candidates
 from pm.normalize import normalize
+from pm.persist import links
 
 client = TestClient(app)
-
-
-class _DummyCursor:
-    def __init__(self, rows: list[tuple] | None = None, cols: list[str] | None = None):
-        self._rows = rows or []
-        self.description = [(c,) for c in (cols or [])]
-
-    def execute(self, _sql: str, _params=None):
-        return None
-
-    def fetchall(self):
-        return self._rows
-
-    def fetchone(self):
-        return self._rows[0] if self._rows else None
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-
-class _DummyConn:
-    def cursor(self):
-        return _DummyCursor(rows=[("clinic:1", 101)], cols=["record_id", "entity_id"])
 
 
 def test_version_endpoint():
@@ -62,6 +37,8 @@ def test_match_and_validation_with_mock_db(monkeypatch):
                     "middle_name": None,
                     "last_name": "Smith",
                     "dob_raw": "1985-04-03",
+                    "gender_raw": "M",
+                    "phone_raw": "5551234567",
                 }
             ]
         ),
@@ -72,18 +49,19 @@ def test_match_and_validation_with_mock_db(monkeypatch):
         candidates,
         "candidates_for_record",
         lambda conn, rec, limit=200: pd.DataFrame(
-            [{"record_id_l": rec["record_id"], "record_id_r": "clinic:1", "matched_keys": "bk_lastmeta_by"}]
+            [{"record_id": "clinic:1", "matched_keys": "bk_lastmeta_by,bk_phone"}]
         ),
     )
     monkeypatch.setattr(db, "fetch_records", lambda conn, record_ids: stored)
+    monkeypatch.setattr(links, "entity_of", lambda conn, record_ids: {"clinic:1": 101})
 
-    app.dependency_overrides[get_conn] = lambda: _DummyConn()
+    app.dependency_overrides[get_conn] = lambda: object()
     try:
         r_match = client.post(
             "/match",
             json={
                 "source": "lab",
-                "first_name": "William",
+                "first_name": "Bill",
                 "last_name": "Smith",
                 "dob": "1985-04-03",
                 "gender": "M",
@@ -106,76 +84,58 @@ def test_match_and_validation_with_mock_db(monkeypatch):
 
 
 def test_entities_and_review_queue_endpoints(monkeypatch):
-    from pm.persist import links
-
-    merged_calls: list[tuple[int, int, str]] = []
     monkeypatch.setattr(
         links,
-        "merge_entities",
-        lambda conn, a, b, reason: merged_calls.append((a, b, reason)) or a,
+        "entity_records",
+        lambda conn, eid: (
+            pd.DataFrame(
+                [
+                    {
+                        "record_id": "clinic:1",
+                        "source": "clinic",
+                        "full_name": "william smith",
+                        "dob": "1985-04-03",
+                        "gender": "M",
+                        "phone": "5551234567",
+                        "postcode": "10001",
+                        "confidence": 0.95,
+                        "method": "model",
+                        "model_version": "v1",
+                    }
+                ]
+            )
+            if eid == 101
+            else pd.DataFrame()
+        ),
+    )
+    monkeypatch.setattr(
+        links,
+        "list_review",
+        lambda conn, status="open", limit=50: pd.DataFrame(
+            [
+                {
+                    "review_id": 1,
+                    "record_id_l": "clinic:1",
+                    "record_id_r": "lab:9",
+                    "prob": 0.52,
+                    "reason": "DOB matches; phone differs",
+                    "status": status,
+                    "created_at": "2026-12-14",
+                }
+            ]
+        ),
     )
 
-    class _QueueCursor:
-        def __init__(self):
-            self._last_sql = ""
-            self._params = ()
+    def _fake_resolve(conn, review_id: int, accept: bool, reason: str = "manual review") -> str:
+        if review_id == 999:
+            raise ValueError("review item 999 not found")
+        if review_id == 888:
+            raise ValueError("review item 888 is already rejected")
+        return "accepted" if accept else "rejected"
 
-        def execute(self, sql: str, params=None):
-            self._last_sql = sql
-            self._params = params or ()
+    monkeypatch.setattr(links, "resolve_review", _fake_resolve)
 
-        def fetchall(self):
-            if "JOIN source_record" in self._last_sql:
-                if self._params == (999,):
-                    return []
-                return [
-                    ("clinic:1", "clinic", "william smith", "1985-04-03", "M", None, None, 0.95, "model", "v1")
-                ]
-            if "FROM record_entity_link" in self._last_sql:
-                return [("clinic:1", 101), ("lab:9", 102)]
-            if "FROM review_queue" in self._last_sql:
-                return [(1, "clinic:1", "lab:9", 0.52, "DOB matches; phone differs", "open", "2026-12-14")]
-            return []
-
-        def fetchone(self):
-            if "UPDATE review_queue" in self._last_sql:
-                if self._params[1] == 999:
-                    return None
-                return (1, "clinic:1", "lab:9", 0.52, "DOB matches; phone differs", self._params[0])
-            return None
-
-        @property
-        def description(self):
-            if "FROM record_entity_link" in self._last_sql:
-                cols = [
-                    "record_id",
-                    "source",
-                    "full_name",
-                    "dob",
-                    "gender",
-                    "phone",
-                    "address_norm",
-                    "confidence",
-                    "method",
-                    "model_version",
-                ]
-            elif "FROM review_queue" in self._last_sql:
-                cols = ["review_id", "record_id_l", "record_id_r", "prob", "reason", "status", "created_at"]
-            else:
-                cols = ["review_id", "record_id_l", "record_id_r", "prob", "reason", "status"]
-            return [(c,) for c in cols]
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-    class _QueueConn:
-        def cursor(self):
-            return _QueueCursor()
-
-    app.dependency_overrides[get_conn] = lambda: _QueueConn()
+    app.dependency_overrides[get_conn] = lambda: object()
     try:
         r_ent = client.get("/entities/101")
         assert r_ent.status_code == 200
@@ -190,10 +150,12 @@ def test_entities_and_review_queue_endpoints(monkeypatch):
 
         r_res = client.post("/review-queue/1/resolve", json={"decision": "accept", "reason": "verified"})
         assert r_res.status_code == 200
-        assert r_res.json()["item"]["status"] == "accepted"
-        assert merged_calls == [(101, 102, "verified")]
+        assert r_res.json()["status"] == "accepted"
 
         r_res_404 = client.post("/review-queue/999/resolve", json={"decision": "reject"})
         assert r_res_404.status_code == 404
+
+        r_res_409 = client.post("/review-queue/888/resolve", json={"decision": "accept"})
+        assert r_res_409.status_code == 409
     finally:
         app.dependency_overrides.clear()

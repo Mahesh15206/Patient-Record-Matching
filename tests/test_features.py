@@ -46,7 +46,7 @@ def _make_record(
 
 def test_swapped_names_flag():
     recs = pd.DataFrame([_make_record("c:1", "john", "doe"), _make_record("l:1", "doe", "john")])
-    pairs = pd.DataFrame([{"record_id_l": "c:1", "record_id_r": "l:1", "matched_keys": "bk_tokens_by"}])
+    pairs = pd.DataFrame([{"record_id_l": "c:1", "record_id_r": "l:1", "matched_keys": "bk_names"}])
     feats = build_features(pairs, recs, compute_name_stats(recs))
     assert feats.loc[0, "name_swapped"] == 1.0
     assert feats.loc[0, "sorted_tokens_eq"] == 1.0

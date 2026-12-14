@@ -63,18 +63,56 @@ def _load_or_default_model(cfg: dict[str, Any]) -> tuple[train.Model, features.N
     return model, stats
 
 
-def _load_raw_and_normalize(input_path: str | Path, source: str = "auto") -> tuple[pd.DataFrame, pd.DataFrame]:
-    p = _resolve_path(input_path)
-    if p.is_dir():
-        csvs = sorted(p.glob("*.csv"))
-        if not csvs:
-            raise FileNotFoundError(f"No CSV files found in {p}")
-        raw_frames = [adapters.load_source(str(csv_file), source=source) for csv_file in csvs]
-        raw = pd.concat(raw_frames, ignore_index=True)
-    else:
-        raw = adapters.load_source(str(p), source=source)
+def _extract_truth(recs: pd.DataFrame, truth_path: str | None = None) -> pd.DataFrame:
+    if truth_path:
+        df = pd.read_csv(_resolve_path(truth_path), dtype=str)
+        ent_col = "true_entity_id" if "true_entity_id" in df.columns else "entity_id"
+        return pd.DataFrame({"record_id": df["record_id"].astype(str), "entity_id": df[ent_col].astype(str)})
+    for col in ("true_entity_id", "entity_id"):
+        if col in recs.columns:
+            return pd.DataFrame(
+                {"record_id": recs["record_id"].astype(str), "entity_id": recs[col].astype(str)}
+            )
+    raise RuntimeError("Training/evaluation requires --truth CSV or true_entity_id/entity_id labels.")
+
+
+def _load_records_and_truth(
+    cfg: dict[str, Any],
+    input_path: str | None = None,
+    truth_path: str | None = None,
+    source: str = "auto",
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    interim = _resolve_path(cfg["paths"]["interim_dir"])
+    parquet_p = interim / "records.parquet"
+    labels_p = interim / "labels.csv"
+
+    if input_path is None and parquet_p.exists():
+        recs = pd.read_parquet(parquet_p)
+        truth = _extract_truth(recs, truth_path or (str(labels_p) if labels_p.exists() else None))
+        return recs, truth
+
+    target = str(_resolve_path(input_path or cfg["paths"]["raw_dir"]))
+    raw = adapters.load_source(target, source=source)
     recs = normalize.normalize_df(raw, source=source)
-    return raw, recs
+    truth = _extract_truth(recs, truth_path)
+    return recs, truth
+
+
+def _sample_pairs_for_training(
+    pairs: pd.DataFrame,
+    truth: pd.DataFrame,
+    max_negatives: int = 350_000,
+    seed: int = 42,
+) -> pd.DataFrame:
+    if pairs.empty or len(pairs) <= max_negatives:
+        return pairs
+    labels, _ = train.build_pair_labels_and_groups(pairs, truth)
+    pos = pairs[labels == 1]
+    neg = pairs[labels == 0]
+    if len(neg) > max_negatives:
+        neg = neg.sample(n=max_negatives, random_state=seed)
+    sampled = pd.concat([pos, neg], ignore_index=True).sample(frac=1.0, random_state=seed)
+    return sampled.reset_index(drop=True)
 
 
 def write_predictions(assignments: pd.DataFrame, output_path: str | Path) -> Path:
@@ -86,11 +124,11 @@ def write_predictions(assignments: pd.DataFrame, output_path: str | Path) -> Pat
     return out_p
 
 
-def run_load(input_dir: str, source: str = "auto") -> str:
+def run_load(input_dir: str) -> str:
     from pm.ingest.run import run_load as m1_run_load
 
     batch_id, records = m1_run_load(str(_resolve_path(input_dir)))
-    log.info("Loaded %d normalized records into batch %s", len(records), batch_id)
+    log.info("loaded %d records as batch %s", len(records), batch_id)
     return batch_id
 
 
@@ -101,19 +139,11 @@ def run_train(
     model_type: str = "lightgbm",
 ) -> dict[str, Any]:
     cfg = settings()
-    raw_dir = input_path or cfg["paths"]["raw_dir"]
-    raw, recs = _load_raw_and_normalize(raw_dir, source=source)
+    recs, truth = _load_records_and_truth(cfg, input_path=input_path, truth_path=truth_path, source=source)
 
-    if truth_path:
-        truth = pd.read_csv(_resolve_path(truth_path), dtype={"record_id": str})
-    elif "entity_id" in raw.columns:
-        truth = pd.DataFrame(
-            {"record_id": recs["record_id"].astype(str), "entity_id": raw["entity_id"].values}
-        )
-    else:
-        raise RuntimeError("Training requires --truth CSV or an 'entity_id' column in dev data.")
-
-    recs_with_truth = recs.merge(truth[["record_id", "entity_id"]], on="record_id", how="inner")
+    recs_with_truth = recs.drop(columns=["entity_id"], errors="ignore").merge(
+        truth[["record_id", "entity_id"]], on="record_id", how="inner"
+    )
     n_folds = int(cfg.get("training", {}).get("n_folds", 5))
     folds = train.split_records_by_entity(recs_with_truth, entity_col="entity_id", n_splits=n_folds)
     train_recs, val_recs = folds[0]
@@ -122,7 +152,8 @@ def run_train(
 
     name_stats = features.compute_name_stats(train_recs)
     max_block = int(cfg.get("blocking", {}).get("max_block_size", 300))
-    train_pairs = candidates.generate_candidates_inmemory(train_recs, max_block_size=max_block)
+    train_pairs_all = candidates.generate_candidates_inmemory(train_recs, max_block_size=max_block)
+    train_pairs = _sample_pairs_for_training(train_pairs_all, train_truth)
     val_pairs = candidates.generate_candidates_inmemory(val_recs, max_block_size=max_block)
 
     train_feats = features.build_features(train_pairs, train_recs, name_stats)
@@ -159,7 +190,8 @@ def run_train(
         records=val_recs,
     )
 
-    full_pairs = candidates.generate_candidates_inmemory(recs_with_truth, max_block_size=max_block)
+    full_pairs_all = candidates.generate_candidates_inmemory(recs_with_truth, max_block_size=max_block)
+    full_pairs = _sample_pairs_for_training(full_pairs_all, truth)
     full_stats = features.compute_name_stats(recs_with_truth)
     full_feats = features.build_features(full_pairs, recs_with_truth, full_stats)
     y_full, g_full = train.build_pair_labels_and_groups(full_pairs, truth)
@@ -212,15 +244,13 @@ def run_predict(input_path: str, output_path: str, source: str = "auto") -> pd.D
         recs = normalize.normalize_df(raw, source=source)
         batch_id = new_batch()
         loaded = load.load_records(conn, recs, batch_id=batch_id)
-        pairs = candidates.generate_candidates(conn, batch_id=batch_id)
-        feats = features.build_features(pairs, recs, name_stats)
-        scored = score.score_pairs(model, feats)
+        pairs = candidates.generate_candidates(conn, batch_id=batch_id, scope="within")
+        scored = score.score_candidates_in_chunks(model, pairs, recs, name_stats)
         assign, review = cluster.cluster(
             recs["record_id"].astype(str).tolist(),
             scored,
             cfg.get("matching", {}),
             records=recs,
-            features=feats,
             model=model,
         )
         links.persist_results(conn, assign, scored, review, model.model_version)
@@ -245,31 +275,20 @@ def run_evaluate(
     """Run evaluation metrics and error analysis -> reports/."""
     cfg = settings()
     model, name_stats = _load_or_default_model(cfg)
-    raw, recs = _load_raw_and_normalize(input_path or cfg["paths"]["raw_dir"], source=source)
-
-    if truth_path:
-        truth = pd.read_csv(_resolve_path(truth_path), dtype={"record_id": str})
-    elif "entity_id" in raw.columns:
-        truth = pd.DataFrame(
-            {"record_id": recs["record_id"].astype(str), "entity_id": raw["entity_id"].values}
-        )
-    else:
-        raise RuntimeError("Evaluation requires --truth CSV or an 'entity_id' column in input.")
+    recs, truth = _load_records_and_truth(cfg, input_path=input_path, truth_path=truth_path, source=source)
 
     max_block = int(cfg.get("blocking", {}).get("max_block_size", 300))
     pairs = candidates.generate_candidates_inmemory(recs, max_block_size=max_block)
-    feats = features.build_features(pairs, recs, name_stats)
-    scored = score.score_pairs(model, feats)
+    scored = score.score_candidates_in_chunks(model, pairs, recs, name_stats)
+    matching_cfg = cfg.get("matching", {})
     assign, review = cluster.cluster(
         recs["record_id"].astype(str).tolist(),
         scored,
-        cfg.get("matching", {}),
+        matching_cfg,
         records=recs,
-        features=feats,
         model=model,
     )
     y_true, _ = train.build_pair_labels_and_groups(pairs, truth)
-    matching_cfg = cfg.get("matching", {})
     curve = eval_report.threshold_curve(
         recs["record_id"].astype(str).tolist(),
         scored,
@@ -282,15 +301,25 @@ def run_evaluate(
     model_comp = model.metadata.get("model_comparison", {})
 
     ablation: list[dict[str, Any]] = []
-    recs_with_truth = recs.merge(truth[["record_id", "entity_id"]], on="record_id", how="inner")
+    recs_with_truth = recs.drop(columns=["entity_id"], errors="ignore").merge(
+        truth[["record_id", "entity_id"]], on="record_id", how="inner"
+    )
     if recs_with_truth["entity_id"].nunique() >= 4:
         tr_recs, va_recs = train.split_records_by_entity(
             recs_with_truth,
             entity_col="entity_id",
             n_splits=int(cfg.get("training", {}).get("n_folds", 5)),
         )[0]
-        tr_pairs = candidates.generate_candidates_inmemory(tr_recs, max_block_size=max_block)
-        va_pairs = candidates.generate_candidates_inmemory(va_recs, max_block_size=max_block)
+        tr_pairs = _sample_pairs_for_training(
+            candidates.generate_candidates_inmemory(tr_recs, max_block_size=max_block),
+            tr_recs[["record_id", "entity_id"]],
+            max_negatives=150_000,
+        )
+        va_pairs = _sample_pairs_for_training(
+            candidates.generate_candidates_inmemory(va_recs, max_block_size=max_block),
+            va_recs[["record_id", "entity_id"]],
+            max_negatives=150_000,
+        )
         if not tr_pairs.empty and not va_pairs.empty:
             ab_stats = features.compute_name_stats(tr_recs)
             tr_feats = features.build_features(tr_pairs, tr_recs, ab_stats)
@@ -341,7 +370,6 @@ def main(argv: list[str] | None = None) -> int:
 
     p_load = sub.add_parser("load")
     p_load.add_argument("--input", required=True)
-    p_load.add_argument("--source", default="auto")
 
     p_train = sub.add_parser("train")
     p_train.add_argument("--input", default=None)
@@ -363,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.cmd == "load":
-            run_load(args.input, source=args.source)
+            run_load(args.input)
         elif args.cmd == "train":
             run_train(args.input, truth_path=args.truth, source=args.source, model_type=args.model_type)
         elif args.cmd == "predict":

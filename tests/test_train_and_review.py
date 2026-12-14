@@ -8,16 +8,21 @@ import pandas as pd
 
 from pm.blocking import candidates
 from pm.evaluation import error_analysis, report
+from pm.ingest import adapters
 from pm.matching import cluster, features, review, score, train
 from pm.normalize import normalize
 
 
 def _load_mini_normalized() -> tuple[pd.DataFrame, pd.DataFrame]:
     fixture = Path(__file__).resolve().parent / "fixtures" / "mini.csv"
-    raw = pd.read_csv(fixture, dtype=str)
-    raw["record_id"] = raw["source"] + ":" + raw["record_id"]
-    recs = normalize.normalize_df(raw, source="auto")
-    truth = pd.DataFrame({"record_id": recs["record_id"], "entity_id": raw["entity_id"]})
+    raw = adapters.load_source(str(fixture))
+    recs = normalize.normalize_df(raw)
+    truth = pd.DataFrame(
+        {
+            "record_id": recs["record_id"].astype(str),
+            "entity_id": recs["true_entity_id"].astype(str),
+        }
+    )
     return recs, truth
 
 
