@@ -1,0 +1,46 @@
+{
+  "records": 175287,
+  "true_pairs": 270981,
+  "candidate_pairs": 5680065,
+  "all_possible_pairs": 15362678541,
+  "recall": 0.9822,
+  "reduction_ratio": 0.99963,
+  "per_key": {
+    "bk_lastmeta_by": {
+      "pairs": 2269861,
+      "recall_alone": 0.5979,
+      "true_pairs_found_only_by_this_key": 1678
+    },
+    "bk_firstmeta_md": {
+      "pairs": 545591,
+      "recall_alone": 0.5457,
+      "true_pairs_found_only_by_this_key": 1949
+    },
+    "bk_phone": {
+      "pairs": 168722,
+      "recall_alone": 0.5776,
+      "true_pairs_found_only_by_this_key": 6611
+    },
+    "bk_names": {
+      "pairs": 2926614,
+      "recall_alone": 0.6847,
+      "true_pairs_found_only_by_this_key": 5287
+    },
+    "bk_dob_initials": {
+      "pairs": 210199,
+      "recall_alone": 0.7502,
+      "true_pairs_found_only_by_this_key": 2245
+    },
+    "bk_member": {
+      "pairs": 66371,
+      "recall_alone": 0.115,
+      "true_pairs_found_only_by_this_key": 635
+    },
+    "bk_post_initials": {
+      "pairs": 286063,
+      "recall_alone": 0.4898,
+      "true_pairs_found_only_by_this_key": 2497
+    }
+  },
+  "seconds": 119.1
+}

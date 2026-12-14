@@ -16,7 +16,10 @@ log = logging.getLogger("pm.pipeline")
 
 
 def run_load(input_dir: str) -> None:
-    raise NotImplementedError("load: adapters -> normalize -> load_records")
+    from pm.ingest.run import run_load as load   # Member 1: adapters -> normalize -> load_records
+
+    batch_id, records = load(input_dir)
+    log.info("loaded %d records as batch %s", len(records), batch_id)
 
 
 def run_train() -> None:
