@@ -24,9 +24,8 @@ def db_conn():
     with conn.cursor() as cur:
         cur.execute(f"CREATE SCHEMA {schema}")
         cur.execute(f"SET search_path TO {schema}, public")
-        cur.execute((ROOT / "sql" / "001_extensions.sql").read_text())
-        for name in ("002_schema.sql", "003_indexes.sql"):
-            cur.execute((ROOT / "sql" / name).read_text())
+        for path in sorted((ROOT / "sql").glob("0*.sql")):      # 001 extensions, 002 schema, 003+, migrations
+            cur.execute(path.read_text())
     try:
         yield conn
     finally:

@@ -8,7 +8,7 @@ from typing import Iterator
 import pandas as pd
 import psycopg
 
-from pm.config import database_url
+from pm.config import ROOT, database_url
 from pm.contracts import NORMALIZED_COLUMNS
 
 log = logging.getLogger(__name__)
@@ -47,3 +47,23 @@ def fetch_records(conn: psycopg.Connection, record_ids: list[str]) -> pd.DataFra
         )
         rows = cur.fetchall()
     return pd.DataFrame(rows, columns=NORMALIZED_COLUMNS)
+
+
+def apply_migrations(conn: psycopg.Connection) -> list[str]:
+    """Run every sql/0*.sql file in order. Each file is idempotent (IF NOT EXISTS), so this is safe to repeat."""
+    applied = []
+    for path in sorted((ROOT / "sql").glob("0*.sql")):
+        with conn.cursor() as cur:
+            cur.execute(path.read_text())
+        applied.append(path.name)
+    conn.commit()
+    return applied
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] != ["migrate"]:
+        raise SystemExit("usage: python -m pm.db migrate")
+    with connect() as c:
+        print("applied:", ", ".join(apply_migrations(c)))

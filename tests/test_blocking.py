@@ -1,5 +1,7 @@
 import pandas as pd
 
+from pm.contracts import BLOCK_KEYS
+
 from pm.blocking.candidates import candidates_for_record, generate_candidates, generate_candidates_inmemory
 from pm.ingest.load import load_records
 from pm.normalize.normalize import normalize_df
@@ -27,9 +29,9 @@ def test_inmemory_pairs_are_ordered_and_unique():
 
 def test_block_cap_skips_huge_blocks():
     many = pd.DataFrame({"record_id": [f"r{i:03d}" for i in range(10)], "bk_phone": ["1234567"] * 10})
-    for k in ("bk_lastmeta_by", "bk_firstmeta_md", "bk_names", "bk_dob_initials", "bk_member",
-              "bk_post_initials"):
-        many[k] = None
+    for k in BLOCK_KEYS:
+        if k != "bk_phone":
+            many[k] = None
     assert generate_candidates_inmemory(many, max_block_size=5).empty
     assert len(generate_candidates_inmemory(many, max_block_size=10)) == 45
 

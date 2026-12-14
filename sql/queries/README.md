@@ -6,7 +6,7 @@ the index in place, and writes the plans to `docs/query_plans/`.
 
 | File | Used by | Index |
 |---|---|---|
-| `lookup_bk_lastmeta_by.sql` … `lookup_bk_post_initials.sql` | `candidates_for_record` (API `/match`, incremental linking) | `ix_sr_bk_*` (partial B-tree) |
+| `lookup_bk_lastmeta_by.sql` … `lookup_bk_post_initials.sql`, `lookup_bk_email.sql` | `candidates_for_record` (API `/match`, incremental linking) | `ix_sr_bk_*` (partial B-tree) |
 | `fuzzy_name.sql` | `candidates_for_record` trigram part | `ix_sr_fullname_trgm` (GIN, pg_trgm) |
 | `batch_records.sql` | batch-scoped blocking | `ix_sr_batch` |
 | `entity_records.sql` | `entity_records` (API `/entities/{id}`), merges | `ix_link_entity` |

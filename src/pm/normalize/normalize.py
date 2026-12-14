@@ -83,6 +83,7 @@ def add_block_keys(df: pd.DataFrame) -> pd.DataFrame:
         _key(_dob_part(d), "".join(sorted(f[:1] + la[:1]))) if d and f and la else None
         for d, f, la in zip(df["dob"], df["first_canonical"], df["last_name"])
     ]
+    df["bk_email"] = df["email"]
     df["bk_member"] = df["member_no_partial"].map(lambda m: m if m and len(m) >= 4 else None)
     df["bk_post_initials"] = [
         _key(p, "".join(sorted(f[:1] + la[:1]))) if p and f and la else None
@@ -106,6 +107,7 @@ def normalize_df(raw: pd.DataFrame, source: str | None = None) -> pd.DataFrame:
     out["postcode"] = [pa.extract_postcode(a, p) for a, p in zip(out["address_norm"], _col(raw, "postcode_raw"))]
     out["member_no_partial"] = _col(raw, "member_no_raw").map(pa.clean_member_no)
     out["record_date"] = dates.parse_dates(_col(raw, "record_date_raw"))
+    out["email"] = _col(raw, "email_raw").map(pa.clean_email)
     out = add_block_keys(out)
 
     if "true_entity_id" in raw.columns:

@@ -17,6 +17,7 @@ ADDRESS_ABBREVIATIONS = {
     "colny": "colony", "clny": "colony", "sec": "sector", "ext": "extension", "hwy": "highway",
     "n": "north", "s": "south", "e": "east", "w": "west", "bldg": "building", "blk": "block",
 }
+_EMAIL = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
 GENDER_MAP = {"m": "M", "male": "M", "man": "M", "1": "M", "f": "F", "female": "F", "woman": "F", "2": "F"}
 
 
@@ -67,3 +68,11 @@ def clean_gender(value) -> str:
     if _blank(value):
         return "U"
     return GENDER_MAP.get(str(value).strip().lower(), "U")
+
+
+def clean_email(value) -> str | None:
+    """Lowercase and trim; None unless it looks like name@domain.tld."""
+    if _blank(value):
+        return None
+    email = str(value).strip().lower()
+    return email if _EMAIL.match(email) else None

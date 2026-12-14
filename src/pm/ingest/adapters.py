@@ -7,6 +7,7 @@ new aliases), nothing else in the pipeline changes.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 from pathlib import Path
@@ -18,6 +19,7 @@ log = logging.getLogger(__name__)
 COMMON_RAW_COLUMNS = [
     "record_id", "source", "first_name", "middle_name", "last_name", "full_name",
     "dob_raw", "gender_raw", "phone_raw", "address_raw", "postcode_raw", "member_no_raw", "record_date_raw",
+    "email_raw",
 ]
 LABEL_COLUMN = "true_entity_id"
 
@@ -25,20 +27,26 @@ COLUMN_ALIASES: dict[str, list[str]] = {
     "record_id": ["record_id", "id", "rec_id", "source_record_id", "patient_id", "lab_ref", "rx_id",
                   "member_ref", "mrn", "uid"],
     "source": ["source", "source_system", "system", "src"],
-    "first_name": ["first_name", "firstname", "fname", "given_name", "givenname", "first", "forename"],
+    "first_name": ["first_name", "firstname", "fname", "given_name", "givenname", "first", "forename",
+                   "patient_name_given", "name_given"],
     "middle_name": ["middle_name", "middlename", "mname", "middle", "middle_initial"],
-    "last_name": ["last_name", "lastname", "lname", "surname", "family_name", "familyname", "last"],
+    "last_name": ["last_name", "lastname", "lname", "surname", "family_name", "familyname", "last",
+                  "patient_name_family", "name_family"],
     "full_name": ["full_name", "fullname", "name", "patient_name", "patientname", "person_name"],
-    "dob_raw": ["dob", "date_of_birth", "dateofbirth", "birth_date", "birthdate", "birthday", "d_o_b"],
-    "gender_raw": ["gender", "sex", "gender_code", "gendercode"],
+    "dob_raw": ["dob", "date_of_birth", "dateofbirth", "birth_date", "birthdate", "birthday", "d_o_b",
+                "patient_birthdate", "patient_dob"],
+    "gender_raw": ["gender", "sex", "gender_code", "gendercode", "patient_sex", "patient_gender"],
     "phone_raw": ["phone", "phone_no", "phone_number", "mobile", "mobile_no", "contact", "contact_no",
-                  "telephone", "tel", "cell"],
-    "address_raw": ["address", "addr", "address_line", "address1", "street_address", "full_address"],
-    "postcode_raw": ["postcode", "pincode", "pin_code", "zip", "zipcode", "postal_code"],
+                  "telephone", "tel", "cell", "contact_mobile", "contact_phone", "mobile_number"],
+    "address_raw": ["address", "addr", "address_line", "address1", "street_address", "full_address",
+                    "address_text"],
+    "postcode_raw": ["postcode", "pincode", "pin_code", "zip", "zipcode", "postal_code", "address_pin",
+                     "address_postcode", "address_zip"],
     "member_no_raw": ["member_no", "member_number", "member_id", "insurance_no", "insurance_id",
-                      "policy_no", "membership_no", "insurance_member_number"],
+                      "policy_no", "membership_no", "insurance_member_number", "insurance_memberid"],
     "record_date_raw": ["record_date", "visit_date", "collected_on", "updated_at", "created_at", "date",
-                        "service_date", "recorded_on"],
+                        "service_date", "recorded_on", "admittedon", "admitted_on", "admission_date"],
+    "email_raw": ["email", "email_address", "e_mail", "mail", "contact_email", "email_id"],
     LABEL_COLUMN: ["true_entity_id", "entity_id", "true_entity", "cluster_id", "person_id", "label"],
 }
 
@@ -93,16 +101,28 @@ ADAPTERS: dict[str, type[SourceAdapter]] = {}
 
 
 def _read(path: Path) -> pd.DataFrame:
+    """Read any supported file as strings. Nested JSON is flattened: patient.name.given -> patient_name_given."""
     suffix = path.suffix.lower()
+    if path.stat().st_size == 0:
+        raise RuntimeError(f"{path.name} is empty")
     if suffix == ".csv":
         return pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""])
     if suffix in (".json", ".jsonl"):
-        return pd.read_json(path, dtype=str, lines=suffix == ".jsonl")
+        text = path.read_text(encoding="utf-8")
+        try:
+            rows = ([json.loads(line) for line in text.splitlines() if line.strip()] if suffix == ".jsonl"
+                    else json.loads(text))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"{path.name} is not valid JSON: {exc}") from exc
+        if isinstance(rows, dict):           # {"records": [...]} or a single object
+            rows = next((v for v in rows.values() if isinstance(v, list)), [rows])
+        flat = pd.json_normalize(rows, sep="_")
+        return flat.astype("object").where(flat.notna(), None).map(lambda v: None if v is None else str(v))
     if suffix == ".parquet":
         return pd.read_parquet(path).astype("string")
     if suffix in (".xlsx", ".xls"):
         return pd.read_excel(path, dtype=str)
-    raise ValueError(f"Unsupported file type: {path}")
+    raise RuntimeError(f"Unsupported file type: {path.name}")
 
 
 def load_source(path: str, source: str = "auto") -> pd.DataFrame:

@@ -15,6 +15,7 @@ BLOCK_KEYS: list[str] = [
     "bk_dob_initials",   # DOB (day/month-swap tolerant) + sorted initials of first + last name
     "bk_member",         # partial insurance member number
     "bk_post_initials",  # postcode + sorted initials of first + last name
+    "bk_email",          # normalised email (5th source's extra field; migration sql/005_email.sql)
 ]
 
 NORMALIZED_COLUMNS: list[str] = [
@@ -37,6 +38,7 @@ NORMALIZED_COLUMNS: list[str] = [
     "postcode",
     "member_no_partial",
     "record_date",
+    "email",
     *BLOCK_KEYS,
 ]
 

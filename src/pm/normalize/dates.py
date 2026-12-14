@@ -8,6 +8,7 @@ import pandas as pd
 
 MIN_DOB = date(1900, 1, 1)
 _NUMERIC = re.compile(r"^\s*(\d{1,4})[/\-.](\d{1,2})[/\-.](\d{1,4})\s*$")
+_ISO_DATETIME = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
 _TEXT_FORMATS = ["%d %b %Y", "%d-%b-%Y", "%b %d %Y", "%d %B %Y", "%B %d %Y", "%b %d, %Y", "%B %d, %Y", "%Y%m%d"]
 
 
@@ -38,6 +39,8 @@ def parse_date(value, dayfirst: bool = True) -> date | None:
     text = str(value).strip()
     if not text:
         return None
+    if _ISO_DATETIME.match(text):            # 1990-04-03T00:00:00 or 1990-04-03 00:00:00+05:30
+        text = text[:10]
     d = None
     m = _NUMERIC.match(text)
     if m:
