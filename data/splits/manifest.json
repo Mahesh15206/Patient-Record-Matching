@@ -1,0 +1,92 @@
+{
+  "seed": 20261215,
+  "unit": "household",
+  "records": {
+    "dev": 20004,
+    "late_dev": 238,
+    "test": 40004,
+    "late_test": 1549,
+    "history": 137924
+  },
+  "records_by_source": {
+    "dev": {
+      "clinic": 4883,
+      "lab": 4368,
+      "pharmacy": 4375,
+      "insurer": 3485,
+      "hospital": 2893
+    },
+    "late_dev": {
+      "clinic": 46,
+      "lab": 54,
+      "pharmacy": 59,
+      "insurer": 41,
+      "hospital": 38
+    },
+    "test": {
+      "clinic": 9603,
+      "lab": 8788,
+      "pharmacy": 8834,
+      "insurer": 7254,
+      "hospital": 5525
+    },
+    "late_test": {
+      "clinic": 365,
+      "lab": 337,
+      "pharmacy": 327,
+      "insurer": 262,
+      "hospital": 258
+    },
+    "history": {
+      "clinic": 33138,
+      "lab": 30234,
+      "pharmacy": 30367,
+      "insurer": 24830,
+      "hospital": 19355
+    }
+  },
+  "entities": {
+    "dev": 5255,
+    "test": 10527,
+    "history": 36220
+  },
+  "dev_pairs": {
+    "same_household": 38648,
+    "same_person": 34866,
+    "random": 34848
+  },
+  "entities_in_both_dev_and_test": 0,
+  "sha256": {
+    "data/splits/dev/clinic.csv": "cb1b685fce614e62a12fe0cd27a8cbc23ec3724cc2e23fa2234aee15772f0ecd",
+    "data/splits/dev/hospital.jsonl": "0a3b743c1b52dd331e8bd2271999234b225e5ce457c63a250e18eb4aa439b697",
+    "data/splits/dev/insurer.csv": "0afd6898d9ffc6203f6020a9960a9cafc958b694421c896aa31ba876081fc364",
+    "data/splits/dev/lab.csv": "1da30a2467c255d36b791dbd7e9e133c4e6f61d3ceff138ebc59b19652c835ad",
+    "data/splits/dev/pharmacy.csv": "bf7f69ce4f36297dc4e47afb711b8dd152702061b4b524429f23a14a53ae9bf3",
+    "data/splits/history/clinic.csv": "0af9f36ff6ad08ae26bb7ef1917b04eecda42bdac815829d14ac0dd517d6c7d6",
+    "data/splits/history/hospital.jsonl": "0c70d26979cf26709dc118884322904bcc20fc16881cc9d8c0099ecd7899cc04",
+    "data/splits/history/insurer.csv": "e3d7174039daa129317592dfb2cc8ad0adbdb1cb9aa8750975f7ae781ec9f49a",
+    "data/splits/history/lab.csv": "5dc69e98419423745ed09d05f62801d7872ce7ef7d464ecca39e91eef5862429",
+    "data/splits/history/pharmacy.csv": "c4798bb30b23b0cb55771aefca0b513b92387e33ceb86478991c054dff22651d",
+    "data/splits/late_dev/clinic.csv": "5f7bd62d07441bb5fc045287bcbb698c9bf8a35436092fb2273f938dbceea9aa",
+    "data/splits/late_dev/hospital.jsonl": "96460547ce03f898531a438421742f666141ed06290a52d383653f8e75f20051",
+    "data/splits/late_dev/insurer.csv": "a3af8f24015fe8b8f4c0b6b8ca16bc51ede697db57287cfc1957dc734cced02c",
+    "data/splits/late_dev/lab.csv": "cb891bd34a724d4055d7e6e8c9effbb7fb9299f15433b4615a887ade78f31330",
+    "data/splits/late_dev/pharmacy.csv": "fe3d2efd99d6c331fd7c646206c290f5d7f93e8b679e00b9f65f1b2411776970",
+    "data/splits/late_test/clinic.csv": "8c3f4e28e3fa6a584ccacdf2e662a11b290200f010ff1e5e596125d4682716c9",
+    "data/splits/late_test/hospital.jsonl": "0024a7c064d3a9c0b3e4784c057e2109fd4293a150a34844ed92b8402b16160e",
+    "data/splits/late_test/insurer.csv": "beb0425d42578545e0edb3e25b45955308ea3b3754d43bc0daa25966d0e99894",
+    "data/splits/late_test/lab.csv": "5826d80eab39ab5dcb0fb13282810874fa33086c85c0c1608b184e4ba5debf3e",
+    "data/splits/late_test/pharmacy.csv": "e9fa0d61d9dacf848d95ba0b11b93819bda79f4fc0bf540646384499fc357cef",
+    "data/splits/test/clinic.csv": "c79e8df93cd8a6d67e8c4b4a3d27d01c317c9f50429f09d172ad712dc31a3e6a",
+    "data/splits/test/hospital.jsonl": "79af2a221912f5c16d9a934be7d5c4c63767c5b802806910f7d8c3ca24a7a84b",
+    "data/splits/test/insurer.csv": "bd2a14ff4bb808ac99d58d56091bbd84e9d4d12193bc3280d8f6a2400a6215a3",
+    "data/splits/test/lab.csv": "f80bedbd88c8087522cb8e748b36df3aad571e7d012372f91998122a70922b49",
+    "data/splits/test/pharmacy.csv": "df93e0a2b5e28ca101ba56e09ac248eeb8851c664c1ecd43489d12a38dd210cf",
+    "data/truth/dev_pairs.csv": "f6753dc51c03001ceac603514dbf0115fb8b075f10f7dfe1b1c984334be52e90",
+    "data/truth/dev_truth.csv": "ae2bcfcb925dea2e87be0421642048d34796272af8326dca6d50a8845701f4ce",
+    "data/truth/history_truth.csv": "89d40867cadc854ea2ad6d2d628c465ffc06fb77cb7a81c6d3eb07b8562a1b86",
+    "data/truth/late_dev_truth.csv": "9391c725d696fe11391010d4598f7c01ad7777b23794469da4bae028b28268b6",
+    "data/truth/late_test_truth.csv": "0824e714d41dedad2b478b2439c4841bc43c7dc74fb3fb37b0406c1209018e48",
+    "data/truth/test_truth.csv": "ff55cba8d869cf22afd53fb60491301558d125a6c14e47c9cf96723d204305a0"
+  }
+}

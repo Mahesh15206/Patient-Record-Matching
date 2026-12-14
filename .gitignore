@@ -13,6 +13,10 @@ data/raw/*
 data/interim/*
 !data/raw/.gitkeep
 !data/interim/.gitkeep
+# generated data: recreated by `make data`; only the split manifest (seed + hashes) is committed
+data/splits/*
+!data/splits/manifest.json
+data/truth/*
 models/*.txt
 models/*.json
 !models/.gitkeep
