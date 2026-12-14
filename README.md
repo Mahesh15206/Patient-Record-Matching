@@ -21,7 +21,7 @@ make blocking-report    # recall of blocking against the labels
 make plans              # EXPLAIN ANALYZE before/after every index
 ```
 
-Full pipeline (once the matching half lands): `make all`, or `make predict INPUT=<csv> OUTPUT=predictions/predictions.csv`.
+Full pipeline: `make all` (runs `db load train predict evaluate`; run `make train` before `make predict` so `models/` is populated), or `make predict INPUT=<csv> OUTPUT=predictions/predictions.csv`.
 
 ## Repository layout
 
@@ -32,7 +32,10 @@ Full pipeline (once the matching half lands): `make all`, or `make predict INPUT
 | `src/pm/matching`, `evaluation`, `api`, `pipeline.py` | Member 2 | Features, model, clustering, evaluation, API |
 
 ## Approach
-_To be written._
+1. **Ingest & blocking (Member 1):** Source adapters normalize heterogeneous schemas, clean names/DOBs/phones/addresses, compute 7 blocking keys, load `source_record` via `COPY`, and generate candidate pairs in indexed SQL.
+2. **Pairwise scoring (Member 2):** `build_features` computes string similarities (Jaro-Winkler, Levenshtein, token-set), nickname/phonetic/swap flags, corpus name rarity (`-log(freq)`), and DOB/phone/address/member signals. Models (`rules`, `logistic`, `lightgbm`) are trained with entity-grouped validation (`GroupKFold` / `GroupShuffleSplit`) so no patient leaks across splits.
+3. **Clustering & review (Member 2):** Connected components over `prob >= t_link` are checked with hard cannot-link guardrails (gender conflict + different first name; >1-digit DOB diff + different first name) and risky components are re-split with average-linkage agglomerative clustering. Uncertain and cut pairs go to `review_queue` with plain-English reasons (`pred_contrib`).
+4. **Persistence & serving:** Assignments, scores, review items, and `entity_history` persist in one PostgreSQL transaction; `link_incremental` links late batches without recomputing history. FastAPI serves `/health`, `/version`, `/match`, `/entities/{id}`, and `/review-queue`. See [`docs/architecture.md`](docs/architecture.md) and [`docs/api.md`](docs/api.md).
 
 ## Results on the dev set
 _To be written._
@@ -51,13 +54,15 @@ PostgreSQL 16: an immutable `source_record` table (original row kept as JSONB), 
 - **Why SQL, the full schema, and the trade-offs:** [`docs/data_model.md`](docs/data_model.md). How to run and fix things: [`docs/runbook.md`](docs/runbook.md).
 
 ## Known limitations
-_To be written._
+- Records missed by all 7 blocking keys (~1.8% on synthetic data) cannot be recovered by the pair classifier.
+- Same-sex twins or family members sharing a surname, DOB, phone, and address with missing `member_no_partial` remain ambiguous without additional identifiers.
+- Single-node PostgreSQL is assumed; horizontal sharding is not configured, though hash partitioning (`sql/optional/004_partitioning.sql`) supports scaling on one node.
 
 ## Who built what
 | Member | GitHub | Owns |
 |---|---|---|
 | Member 1 | [@Mahesh15206](https://github.com/Mahesh15206) | Source adapters, normalisation, blocking (Python keys + SQL), PostgreSQL schema/indexes/partitioning, persistence + incremental linking, query-plan evidence, Docker/CI, `docs/data_model.md`, `docs/runbook.md` |
-| Member 2 | _add username_ | Matching & serving |
+| Member 2 | [@kadudulabhanuprakash](https://github.com/kadudulabhanuprakash) | Pair features & name rarity, entity-grouped training (`rules`/`logistic`/`lightgbm`), clustering + cannot-link + review reasons, evaluation/ablation/error analysis, FastAPI service, pipeline wiring, `docs/architecture.md`, `docs/api.md`, `docs/evaluation.md` |
 
 ## AI usage
 See `AI_USAGE.md`.
