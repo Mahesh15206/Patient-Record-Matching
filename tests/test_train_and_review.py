@@ -80,15 +80,20 @@ def test_ablation_threshold_curve_and_error_analysis(tmp_path: Path):
     curve = report.threshold_curve(va_df["record_id"].tolist(), scored, va_truth, records=va_df)
     assert len(curve) == 6
 
-    assign, _ = cluster.cluster(va_df["record_id"].tolist(), scored, {"t_link": 0.65}, records=va_df)
+    assign, review_df = cluster.cluster(
+        va_df["record_id"].tolist(), scored, {"t_link": 0.65}, records=va_df
+    )
     ea = error_analysis.analyze_errors(assign, va_truth, va_df, scored_pairs=scored)
+    rq_metrics = report.review_queue_metrics(review_df, va_truth)
     assert "false_merges_count" in ea and "missed_links_count" in ea
+    assert rq_metrics["count"] == len(review_df)
 
     md_path = report.render_evaluation_markdown(
         {
             "model_version": mdl.model_version,
             "pair_pr_auc": 0.9,
-            "review_queue_size": 0,
+            "review_queue_size": len(review_df),
+            "review_queue_metrics": rq_metrics,
             "ablation": ablation,
             "threshold_curve": curve,
             "error_analysis": ea,

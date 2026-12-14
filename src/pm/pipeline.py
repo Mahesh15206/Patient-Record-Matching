@@ -315,6 +315,7 @@ def run_evaluate(
         "pair_pr_auc": metrics.pair_pr_auc(y_true, scored["prob"]) if not scored.empty else 0.0,
         "pairwise": metrics.pairwise_prf(assign, truth),
         "review_queue_size": len(review),
+        "review_queue_metrics": eval_report.review_queue_metrics(review, truth),
         "model_comparison": model_comp,
         "ablation": ablation,
         "threshold_curve": curve,
