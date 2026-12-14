@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from pm import db
 from pm.blocking import candidates
 from pm.config import ROOT, git_sha, settings
+from pm.contracts import CANDIDATE_COLUMNS
 from pm.matching import features, review, score, train
 from pm.normalize import normalize
 from pm.persist import links
@@ -116,6 +117,22 @@ def get_model_and_stats() -> tuple[train.Model, features.NameStats]:
     )
 
 
+def _to_candidate_pairs(found: pd.DataFrame, query_id: str) -> pd.DataFrame:
+    """Adapt `candidates_for_record` ([record_id, matched_keys]) to CandidatePairs."""
+    if found.empty:
+        return pd.DataFrame(columns=CANDIDATE_COLUMNS)
+    if "record_id_r" in found.columns and "record_id_l" in found.columns:
+        return found[CANDIDATE_COLUMNS].copy()
+    return pd.DataFrame(
+        {
+            "record_id_l": query_id,
+            "record_id_r": found["record_id"].astype(str).values,
+            "matched_keys": found["matched_keys"].astype(str).values,
+        },
+        columns=CANDIDATE_COLUMNS,
+    )
+
+
 @app.get("/health")
 def health():
     status = {"status": "ok", "db": "unknown", "model_loaded": bool(_model_meta())}
@@ -157,7 +174,7 @@ def match_record(
         "gender_raw": payload.gender,
         "phone_raw": payload.phone,
         "address_raw": payload.address,
-        "postcode": payload.postcode,
+        "postcode_raw": payload.postcode,
         "member_no_raw": payload.member_no,
     }
     raw_df = pd.DataFrame([raw_row])
@@ -166,7 +183,8 @@ def match_record(
     query_id = str(query_rec["record_id"])
 
     limit = int(settings().get("blocking", {}).get("single_record_limit", 200))
-    cand_df = candidates.candidates_for_record(conn, query_rec, limit=limit)
+    found = candidates.candidates_for_record(conn, query_rec, limit=limit)
+    cand_df = _to_candidate_pairs(found, query_id)
     if cand_df.empty:
         return MatchResponse(query_record_id=query_id, model_version=model.model_version, matches=[])
 
@@ -179,15 +197,7 @@ def match_record(
     scored = score.score_pairs(model, feats)
     contribs = model.predict_contrib(feats)
 
-    entity_map: dict[str, int] = {}
-    if hasattr(conn, "cursor"):
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT record_id, entity_id FROM record_entity_link WHERE record_id = ANY(%s)",
-                (cand_ids,),
-            )
-            entity_map = {str(r[0]): int(r[1]) for r in cur.fetchall()}
-
+    entity_map = links.entity_of(conn, cand_ids)
     rec_lookup = {str(r["record_id"]): r for r in combined_recs.to_dict(orient="records")}
     key_lookup = dict(zip(cand_df["record_id_r"].astype(str), cand_df["matched_keys"].astype(str)))
 
@@ -228,22 +238,10 @@ def match_record(
 
 @app.get("/entities/{entity_id}")
 def get_entity(entity_id: int, conn: Annotated[Any, Depends(get_conn)]) -> dict[str, Any]:
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT sr.record_id, sr.source, sr.full_name, sr.dob, sr.gender,
-                   sr.phone, sr.address_norm, rel.confidence, rel.method, rel.model_version
-            FROM record_entity_link rel
-            JOIN source_record sr ON sr.record_id = rel.record_id
-            WHERE rel.entity_id = %s
-            ORDER BY sr.record_id
-            """,
-            (entity_id,),
-        )
-        cols = [d[0] for d in cur.description]
-        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
-    if not rows:
+    df = links.entity_records(conn, entity_id)
+    if df.empty:
         raise HTTPException(status_code=404, detail=f"Entity {entity_id} not found")
+    rows = df.where(pd.notna(df), None).to_dict(orient="records")
     return {"entity_id": entity_id, "count": len(rows), "records": rows}
 
 
@@ -253,19 +251,8 @@ def list_review_queue(
     status: Annotated[str, Query()] = "open",
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> dict[str, Any]:
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT review_id, record_id_l, record_id_r, prob, reason, status, created_at
-            FROM review_queue
-            WHERE status = %s
-            ORDER BY created_at DESC
-            LIMIT %s
-            """,
-            (status, limit),
-        )
-        cols = [d[0] for d in cur.description]
-        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    df = links.list_review(conn, status=status, limit=limit)
+    rows = df.where(pd.notna(df), None).to_dict(orient="records")
     return {"status": status, "count": len(rows), "items": rows}
 
 
@@ -275,39 +262,15 @@ def resolve_review(
     payload: ResolveRequest,
     conn: Annotated[Any, Depends(get_conn)],
 ) -> dict[str, Any]:
-    new_status = "accepted" if payload.decision == "accept" else "rejected"
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            UPDATE review_queue
-            SET status = %s
-            WHERE review_id = %s
-            RETURNING review_id, record_id_l, record_id_r, prob, reason, status
-            """,
-            (new_status, review_id),
+    try:
+        new_status = links.resolve_review(
+            conn,
+            review_id=review_id,
+            accept=(payload.decision == "accept"),
+            reason=payload.reason or "manual review",
         )
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail=f"Review item {review_id} not found")
-        cols = [d[0] for d in cur.description]
-        item = dict(zip(cols, row))
-
-        # Look up current entity assignments for both records to apply merge/unmerge
-        cur.execute(
-            "SELECT record_id, entity_id FROM record_entity_link WHERE record_id = ANY(%s)",
-            ([item["record_id_l"], item["record_id_r"]],),
-        )
-        ent_map = {str(r[0]): int(r[1]) for r in cur.fetchall()}
-
-    if payload.decision == "accept":
-        e_l = ent_map.get(item["record_id_l"])
-        e_r = ent_map.get(item["record_id_r"])
-        if e_l is not None and e_r is not None and e_l != e_r:
-            links.merge_entities(conn, e_l, e_r, payload.reason or "review_accept")
-    else:
-        e_l = ent_map.get(item["record_id_l"])
-        e_r = ent_map.get(item["record_id_r"])
-        if e_l is not None and e_l == e_r:
-            links.unmerge_record(conn, item["record_id_r"], payload.reason or "review_reject")
-
-    return {"resolved": True, "item": item}
+    except ValueError as exc:
+        msg = str(exc)
+        code = 404 if "not found" in msg.lower() else 409
+        raise HTTPException(status_code=code, detail=msg) from exc
+    return {"resolved": True, "review_id": review_id, "status": new_status}
