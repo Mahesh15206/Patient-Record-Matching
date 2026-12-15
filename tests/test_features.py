@@ -40,6 +40,7 @@ def _make_record(
         "address_norm": "12 oak street",
         "postcode": "10001",
         "member_no_partial": "998877",
+        "email": None,
         "record_date": dt.date(2024, 1, 1),
     }
 
@@ -96,3 +97,23 @@ def test_rare_name_has_higher_rarity_than_common_name():
     )
     feats = build_features(pairs, recs, stats)
     assert feats.loc[1, "last_rarity_min"] > feats.loc[0, "last_rarity_min"]
+
+
+def test_email_exact_and_missing():
+    r1 = _make_record("c:1", "alice", "rao")
+    r2 = _make_record("h:1", "alice", "rao")
+    r3 = _make_record("h:2", "alice", "rao")
+    r1["email"] = "alice.rao@example.com"
+    r2["email"] = "alice.rao@example.com"
+    r3["email"] = "other@example.com"
+    recs = pd.DataFrame([r1, r2, r3])
+    pairs = pd.DataFrame(
+        [
+            {"record_id_l": "c:1", "record_id_r": "h:1", "matched_keys": "bk_email"},
+            {"record_id_l": "c:1", "record_id_r": "h:2", "matched_keys": "bk_names"},
+        ]
+    )
+    feats = build_features(pairs, recs, compute_name_stats(recs))
+    assert feats.loc[0, "email_exact"] == 1.0
+    assert feats.loc[0, "email_missing"] == 0.0
+    assert feats.loc[1, "email_exact"] == 0.0

@@ -3,7 +3,7 @@ OUTPUT ?= predictions/predictions.csv
 GIT_SHA := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 export GIT_SHA
 
-.PHONY: setup db db-reset migrate data data-verify load load-late blocking-report train predict evaluate plans test lint serve all
+.PHONY: setup db db-reset migrate data data-verify load load-late blocking-report train predict evaluate evaluate-test evaluate-late plans test lint serve all
 
 setup:            ## install pinned dependencies + the package
 	pip install -r requirements.txt
@@ -41,6 +41,12 @@ predict:
 
 evaluate:
 	python -m pm.pipeline evaluate
+
+evaluate-test:    ## score committed predictions against sealed test truth vs rules baseline
+	python -m pm.pipeline evaluate-test --predictions $(OUTPUT) --truth data/truth/test_truth.csv --input $(INPUT)
+
+evaluate-late:    ## link late_test incrementally and score test + late_test
+	python -m pm.pipeline evaluate-late
 
 plans:            ## EXPLAIN ANALYZE before/after every index + partition pruning -> docs/query_plans/
 	python scripts/capture_plans.py --partitioning

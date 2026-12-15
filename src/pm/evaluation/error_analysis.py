@@ -63,6 +63,11 @@ def analyze_errors(
 
     pred_map = dict(zip(merged["record_id"].astype(str), merged["entity_id_pred"]))
     true_map = dict(zip(merged["record_id"].astype(str), merged["entity_id_true"]))
+    hh_map = (
+        dict(zip(truth["record_id"].astype(str), truth["household_id"].astype(str)))
+        if "household_id" in truth.columns
+        else {}
+    )
 
     rec_lookup = {str(row["record_id"]): row for row in records.to_dict(orient="records")}
     prob_lookup: dict[tuple[str, str], float] = {}
@@ -92,6 +97,8 @@ def analyze_errors(
     fm_src: Counter[str] = Counter()
     fm_fld: Counter[str] = Counter()
     fm_examples: list[dict[str, Any]] = []
+    same_hh_fm = 0
+    namesake_fm = 0
     for a, b in false_merges:
         rec_l = rec_lookup.get(a, {"record_id": a})
         rec_r = rec_lookup.get(b, {"record_id": b})
@@ -100,6 +107,16 @@ def analyze_errors(
         fm_src[sp] += 1
         for f in fields:
             fm_fld[f] += 1
+        same_hh = bool(hh_map and hh_map.get(a) and hh_map.get(a) == hh_map.get(b))
+        is_namesake = bool(
+            not same_hh
+            and rec_l.get("full_name")
+            and rec_l.get("full_name") == rec_r.get("full_name")
+        )
+        if same_hh:
+            same_hh_fm += 1
+        elif is_namesake:
+            namesake_fm += 1
         if len(fm_examples) < max_examples:
             fm_examples.append(
                 {
@@ -107,6 +124,8 @@ def analyze_errors(
                     "right": _format_record_summary(rec_r),
                     "prob": prob_lookup.get((a, b)),
                     "disagreed_fields": fields,
+                    "same_household_lookalike": same_hh,
+                    "namesake": is_namesake,
                     "true_entities": [true_map.get(a), true_map.get(b)],
                 }
             )
@@ -136,6 +155,8 @@ def analyze_errors(
     return {
         "false_merges_count": len(false_merges),
         "missed_links_count": len(missed_links),
+        "same_household_false_merges": same_hh_fm,
+        "namesake_false_merges": namesake_fm,
         "false_merges_by_source_pair": dict(fm_src),
         "missed_links_by_source_pair": dict(ml_src),
         "false_merges_by_field": dict(fm_fld),

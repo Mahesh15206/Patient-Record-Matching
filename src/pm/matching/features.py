@@ -65,6 +65,9 @@ FEATURE_COLUMNS: list[str] = [
     # Member number
     "member_exact_or_suffix",
     "member_missing",
+    # Email (5th source)
+    "email_exact",
+    "email_missing",
     # Context
     "same_source",
     "record_date_gap_days",
@@ -221,6 +224,7 @@ def build_features(
             "house_num": _house_number(addr_val),
             "postcode": _to_str(row.get("postcode")),
             "member_no_partial": _to_str(row.get("member_no_partial")),
+            "email": _to_str(row.get("email")),
             "record_date": _to_date(row.get("record_date")),
         }
 
@@ -401,6 +405,16 @@ def build_features(
             member_exact_or_suffix = np.nan
             member_missing = 1.0
 
+        # Email (5th source: hospital)
+        em_l = l_rec.get("email")
+        em_r = r_rec.get("email")
+        if em_l and em_r:
+            email_exact = 1.0 if em_l == em_r else 0.0
+            email_missing = 0.0
+        else:
+            email_exact = np.nan
+            email_missing = 1.0
+
         # Context
         src_l = l_rec.get("source")
         src_r = r_rec.get("source")
@@ -458,6 +472,8 @@ def build_features(
                 "address_missing": address_missing,
                 "member_exact_or_suffix": member_exact_or_suffix,
                 "member_missing": member_missing,
+                "email_exact": email_exact,
+                "email_missing": email_missing,
                 "same_source": same_source,
                 "record_date_gap_days": record_date_gap_days,
                 "matched_keys_count": matched_keys_count,
