@@ -124,7 +124,7 @@ def test_incremental_join_new_and_review(db_conn):
     assert entity_of(db_conn, ["clinic:1"])["clinic:1"] == created["E1"]
 
 
-def test_incremental_merges_entities_on_very_strong_evidence(db_conn):
+def test_incremental_never_auto_merges_existing_entities(db_conn):
     created = _base_linked(db_conn)
     late = pd.DataFrame({"record_id": ["insurer:7"], "full_name": ["John Smith"], "dob_raw": ["1990-04-03"],
                          "phone_raw": ["9845012345"]})
@@ -134,6 +134,13 @@ def test_incremental_merges_entities_on_very_strong_evidence(db_conn):
     with db_conn.cursor() as cur:
         cur.execute("UPDATE source_record SET bk_phone = '5012345' WHERE record_id = 'clinic:2'")
     out = link_incremental(db_conn, normalize_df(late), score, "fake", batch_id="late2")
-    assert out["decision"].tolist() == ["merged_existing"]
-    assert set(entity_of(db_conn, ["clinic:1", "clinic:2", "insurer:7"]).values()) == \
-        {min(created["E1"], created["E3"])}
+    assert out["decision"].tolist() == ["joined_existing_review"]
+    ents = entity_of(db_conn, ["clinic:1", "clinic:2", "insurer:7"])
+    assert ents["clinic:1"] != ents["clinic:2"]                 # the two existing people stay apart
+    assert ents["insurer:7"] in {created["E1"], created["E3"]}   # new record joins one of them
+    reasons = list_review(db_conn)["reason"]
+    assert reasons.str.contains("merge only after review").any()
+    # a reviewer accepting that item is what merges them
+    review_id = int(list_review(db_conn).loc[reasons.str.contains("merge only after review"), "review_id"].iloc[0])
+    resolve_review(db_conn, review_id, accept=True)
+    assert len(set(entity_of(db_conn, ["clinic:1", "clinic:2", "insurer:7"]).values())) == 1

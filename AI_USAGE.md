@@ -37,6 +37,11 @@
    `pg_stat_activity` showed a single blocking `INSERT` running, and `EXPLAIN` with fresh statistics showed a
    good plan: the query had been planned with stale statistics just before autovacuum's ANALYZE ran. The loader
    now runs `ANALYZE` in the same transaction; predict takes ~1 minute.
+10. **Incremental linking merged existing patients too eagerly.** The agent's design auto-merged two existing
+    entities when one late record matched both above `t_strong`. Reviewing PR #10's `make evaluate-late`, precision
+    fell from 0.991 (test) to 0.962 (test + late batch): 67 automatic merges. Re-running with merging disabled gave
+    F1 0.979 vs 0.970 at the same recall, so those were mostly lookalikes. Such cases now go to the review queue;
+    `tests/test_persist.py` checks the two entities stay apart until a reviewer accepts the merge.
 
 ### Member 2 (matching & serving)
 1. **LightGBM early stopping on `average_precision` halted at tree #1 (F1 = 0.0).** On a small entity-grouped validation split, ranking AP hit `1.0` on the very first tree, so early stopping stopped before probabilities separated above `t_link = 0.65` (all scores stayed in `0.52–0.58`). Caught by `test_pipeline_m2.py`; fixed by monitoring `binary_logloss` during early stopping (`src/pm/matching/train.py`).

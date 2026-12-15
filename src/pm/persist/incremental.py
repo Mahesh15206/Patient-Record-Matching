@@ -1,15 +1,19 @@
 """Link a late batch to existing entities without re-running everything (Member 1).
 
 Only the new records are blocked (indexed lookups against stored records + pairs inside the batch),
-scored and decided. Nothing already linked is recomputed unless a new record proves two existing
-entities are the same person.
+scored and decided. Nothing already linked is changed: existing entities are never merged automatically.
 
 Decision rules per group of new records (new records strongly linked to each other form one group):
   * no strong link to an existing entity  -> new entity
   * strong links to exactly one entity    -> join it
-  * strong links to several entities      -> if every link is very strong (>= t_strong) merge them,
-                                             else join the best one and send the others to review
+  * strong links to several entities      -> join the best one; the other links go to the review queue,
+                                             where accepting one merges the entities (resolve_review)
   * any pair in the uncertain band         -> review queue (with the scorer's reason if provided)
+
+Why no automatic merges: one new record that looks like two existing people is more often a lookalike
+(twin, namesake, a son with his father's name) than proof that they are one person. Measured on the sealed
+test set + its late batch: auto-merging at >= t_strong made 67 merges and gave F1 0.970 (precision 0.962);
+sending those cases to review gives F1 0.979 (precision 0.982) with the same recall.
 """
 from __future__ import annotations
 
@@ -24,7 +28,7 @@ from pm.config import settings
 from pm.contracts import REVIEW_COLUMNS, SCORED_COLUMNS, check_columns, order_pair
 from pm.ingest.load import load_records
 from pm.ingest.run import new_batch_id
-from pm.persist.links import entity_of, merge_entities, persist_results
+from pm.persist.links import entity_of, persist_results
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +70,7 @@ def link_incremental(conn, new_records: pd.DataFrame, scorer: Scorer, model_vers
     """Load, block, score and link a late batch. Returns one row per new record:
     record_id, entity_id (database id), confidence, decision."""
     cfg = settings()["matching"]
-    t_link, t_low, t_strong = cfg["t_link"], cfg["t_low"], cfg["t_strong"]
+    t_link, t_low = cfg["t_link"], cfg["t_low"]
     batch_id = batch_id or new_batch_id("late")
     new_ids = set(new_records["record_id"])
 
@@ -97,7 +101,7 @@ def link_incremental(conn, new_records: pd.DataFrame, scorer: Scorer, model_vers
     for rid in sorted(new_ids):
         groups.setdefault(uf.find(rid), []).append(rid)
 
-    rows, review, merges = [], [], []
+    rows, review = [], []
     for root, members in groups.items():
         per_entity: dict[int, tuple[float, str, str]] = {}
         for (new, ent), link in best_link.items():
@@ -109,14 +113,11 @@ def link_incremental(conn, new_records: pd.DataFrame, scorer: Scorer, model_vers
             ranked = sorted(per_entity.items(), key=lambda kv: -kv[1][0])
             target, conf = ranked[0][0], ranked[0][1][0]
             decision = "joined_existing"
-            if len(ranked) > 1:
-                if all(link[0] >= t_strong for _, link in ranked):
-                    keep = min(per_entity)                      # oldest entity id survives
-                    merges += [(keep, ent) for ent in per_entity if ent != keep]
-                    target, decision = keep, "merged_existing"
-                else:
-                    review += [(link[1], link[2], link[0], "links to more than one existing entity")
-                               for _, link in ranked[1:]]
+            if len(ranked) > 1:                                 # never merge existing entities here
+                decision = "joined_existing_review"
+                review += [(link[1], link[2], link[0],
+                            f"also links strongly to existing entity {ent}; merge only after review")
+                           for ent, link in ranked[1:]]
         for rid in members:
             rows.append({"record_id": rid, "entity_id": f"new:{root}", "confidence": conf,
                          "existing_entity_id": target, "decision": decision})
@@ -127,13 +128,10 @@ def link_incremental(conn, new_records: pd.DataFrame, scorer: Scorer, model_vers
     review_df = pd.DataFrame(review, columns=REVIEW_COLUMNS).drop_duplicates(["record_id_l", "record_id_r"])
     assignments = pd.DataFrame(rows)
 
-    with conn.transaction():                       # merges + links + review: all or nothing
-        for keep, absorb in merges:
-            merge_entities(conn, keep, absorb, f"late batch {batch_id}: very strong links to both")
-        created = persist_results(conn, assignments, scored, review_df, model_version)
+    created = persist_results(conn, assignments, scored, review_df, model_version)   # one transaction
 
     assignments["entity_id"] = [int(e) if pd.notna(e) else created[lab]
                                 for e, lab in zip(assignments["existing_entity_id"], assignments["entity_id"])]
-    log.info("late batch %s: %s; %d review items, %d merges", batch_id,
-             assignments["decision"].value_counts().to_dict(), len(review_df), len(merges))
+    log.info("late batch %s: %s; %d review items", batch_id,
+             assignments["decision"].value_counts().to_dict(), len(review_df))
     return assignments[["record_id", "entity_id", "confidence", "decision"]]
