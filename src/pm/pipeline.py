@@ -27,13 +27,13 @@ from pm.evaluation import report as eval_report
 from pm.ingest import adapters, load
 from pm.matching import cluster, features, score, train
 from pm.normalize import normalize
-from pm.persist import links
+from pm.persist import incremental, links
 
 log = logging.getLogger("pm.pipeline")
 
 
-def new_batch() -> str:
-    return f"batch-{uuid.uuid4().hex[:12]}"
+def new_batch(prefix: str = "batch") -> str:
+    return f"{prefix}-{uuid.uuid4().hex[:12]}"
 
 
 def _resolve_path(path_str: str | Path) -> Path:
@@ -67,12 +67,18 @@ def _extract_truth(recs: pd.DataFrame, truth_path: str | None = None) -> pd.Data
     if truth_path:
         df = pd.read_csv(_resolve_path(truth_path), dtype=str)
         ent_col = "true_entity_id" if "true_entity_id" in df.columns else "entity_id"
-        return pd.DataFrame({"record_id": df["record_id"].astype(str), "entity_id": df[ent_col].astype(str)})
+        out = pd.DataFrame({"record_id": df["record_id"].astype(str), "entity_id": df[ent_col].astype(str)})
+        if "household_id" in df.columns:
+            out["household_id"] = df["household_id"].astype(str)
+        return out
     for col in ("true_entity_id", "entity_id"):
         if col in recs.columns:
-            return pd.DataFrame(
+            out = pd.DataFrame(
                 {"record_id": recs["record_id"].astype(str), "entity_id": recs[col].astype(str)}
             )
+            if "household_id" in recs.columns:
+                out["household_id"] = recs["household_id"].astype(str)
+            return out
     raise RuntimeError("Training/evaluation requires --truth CSV or true_entity_id/entity_id labels.")
 
 
@@ -85,6 +91,14 @@ def _load_records_and_truth(
     interim = _resolve_path(cfg["paths"]["interim_dir"])
     parquet_p = interim / "records.parquet"
     labels_p = interim / "labels.csv"
+    dev_dir = _resolve_path("data/splits/dev")
+    dev_truth = _resolve_path("data/truth/dev_truth.csv")
+
+    if input_path is None and dev_dir.exists() and dev_truth.exists():
+        raw = adapters.load_source(str(dev_dir), source=source)
+        recs = normalize.normalize_df(raw, source=source)
+        truth = _extract_truth(recs, str(dev_truth))
+        return recs, truth
 
     if input_path is None and parquet_p.exists():
         recs = pd.read_parquet(parquet_p)
@@ -141,11 +155,13 @@ def run_train(
     cfg = settings()
     recs, truth = _load_records_and_truth(cfg, input_path=input_path, truth_path=truth_path, source=source)
 
-    recs_with_truth = recs.drop(columns=["entity_id"], errors="ignore").merge(
-        truth[["record_id", "entity_id"]], on="record_id", how="inner"
+    merge_cols = ["record_id", "entity_id", *(["household_id"] if "household_id" in truth.columns else [])]
+    recs_with_truth = recs.drop(columns=["entity_id", "household_id"], errors="ignore").merge(
+        truth[merge_cols], on="record_id", how="inner"
     )
+    split_col = "household_id" if "household_id" in recs_with_truth.columns else "entity_id"
     n_folds = int(cfg.get("training", {}).get("n_folds", 5))
-    folds = train.split_records_by_entity(recs_with_truth, entity_col="entity_id", n_splits=n_folds)
+    folds = train.split_records_by_entity(recs_with_truth, entity_col=split_col, n_splits=n_folds)
     train_recs, val_recs = folds[0]
     train_truth = train_recs[["record_id", "entity_id"]].copy()
     val_truth = val_recs[["record_id", "entity_id"]].copy()
@@ -252,7 +268,7 @@ def run_predict(input_path: str, output_path: str, source: str = "auto") -> pd.D
     with db.connect() as conn:
         raw = adapters.load_source(str(_resolve_path(input_path)), source=source)
         recs = normalize.normalize_df(raw, source=source)
-        batch_id = new_batch()
+        batch_id = new_batch("test")
         recs = load.namespace_ids(recs, batch_id)
         loaded = load.load_records(conn, recs, batch_id=batch_id)
         pairs = candidates.generate_candidates(conn, batch_id=batch_id, scope="within")
@@ -350,11 +366,18 @@ def run_evaluate(
                     cfg=matching_cfg,
                 )
 
+    test_rep_p = _resolve_path(cfg["paths"]["reports_dir"]) / "test_metrics.json"
+    late_rep_p = _resolve_path(cfg["paths"]["reports_dir"]) / "late_metrics.json"
+    sealed_test = json.loads(test_rep_p.read_text(encoding="utf-8")) if test_rep_p.exists() else {}
+    late_batch = json.loads(late_rep_p.read_text(encoding="utf-8")) if late_rep_p.exists() else {}
+
     report = {
         "model_version": model.model_version,
         "blocking": metrics.blocking_recall(pairs, truth, total_records=len(recs)),
         "pair_pr_auc": metrics.pair_pr_auc(y_true, scored["prob"]) if not scored.empty else 0.0,
         "pairwise": metrics.pairwise_prf(assign, truth),
+        "sealed_test": sealed_test,
+        "late_batch": late_batch,
         "review_queue_size": len(review),
         "review_queue_metrics": eval_report.review_queue_metrics(review, truth),
         "model_comparison": model_comp,
@@ -373,6 +396,130 @@ def run_evaluate(
     eval_report.render_threshold_curve_svg(curve, out_path=rep_path.parent / "threshold_curve.svg")
     log.info("Evaluation report written to %s (F1=%.4f)", rep_path, report["pairwise"]["f1"])
     return report
+
+
+def run_evaluate_test(
+    predictions_path: str = "predictions/predictions.csv",
+    truth_path: str = "data/truth/test_truth.csv",
+    test_input_path: str = "data/splits/test",
+) -> dict[str, Any]:
+    """Score committed predictions against sealed test truth and compare with the rules baseline."""
+    cfg = settings()
+    pred_df = pd.read_csv(_resolve_path(predictions_path), dtype={"record_id": str})
+    truth_df = _extract_truth(pd.DataFrame(), truth_path)
+    model_prf = metrics.pairwise_prf(pred_df, truth_df)
+
+    # Rules baseline on the same sealed test records
+    raw_test = adapters.load_source(str(_resolve_path(test_input_path)), source="auto")
+    recs_test = normalize.normalize_df(raw_test, source="auto")
+    max_block = int(cfg.get("blocking", {}).get("max_block_size", 300))
+    pairs_test = candidates.generate_candidates_inmemory(recs_test, max_block_size=max_block)
+    rules_model = train.Model(
+        model_type="rules",
+        feature_columns=list(features.FEATURE_COLUMNS),
+        model_version="rules-baseline",
+        trained_at="",
+    )
+    rules_scored = score.score_candidates_in_chunks(rules_model, pairs_test, recs_test)
+    rules_assign, _ = cluster.cluster(
+        recs_test["record_id"].astype(str).tolist(),
+        rules_scored,
+        cfg.get("matching", {}),
+        records=recs_test,
+    )
+    rules_prf = metrics.pairwise_prf(rules_assign, truth_df)
+
+    result = {
+        "predictions_path": predictions_path,
+        "records": len(pred_df),
+        "model": model_prf,
+        "rules": rules_prf,
+    }
+    reports_dir = _resolve_path(cfg["paths"]["reports_dir"])
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    (reports_dir / "test_metrics.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+
+    print(
+        f"Sealed test ({len(pred_df)} records):\n"
+        f"  Rules baseline : P={rules_prf['precision']:.4f}  R={rules_prf['recall']:.4f}  F1={rules_prf['f1']:.4f}\n"
+        f"  LightGBM model : P={model_prf['precision']:.4f}  R={model_prf['recall']:.4f}  F1={model_prf['f1']:.4f}"
+    )
+    return result
+
+
+def run_evaluate_late(
+    late_input_path: str = "data/splits/late_test",
+    test_truth_path: str = "data/truth/test_truth.csv",
+    late_truth_path: str = "data/truth/late_test_truth.csv",
+    output_path: str = "predictions/predictions_with_late.csv",
+) -> dict[str, Any]:
+    """Incrementally link late_test into PostgreSQL and score test + late_test."""
+    cfg = settings()
+    model, name_stats = _load_or_default_model(cfg)
+    scorer = score.make_scorer(model=model, name_stats=name_stats, include_reason=True)
+
+    raw_late = adapters.load_source(str(_resolve_path(late_input_path)), source="auto")
+    late_recs = normalize.normalize_df(raw_late, source="auto")
+    late_batch_id = new_batch("late")
+    late_recs = load.namespace_ids(late_recs, late_batch_id)
+
+    with db.connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT batch_id FROM source_record WHERE batch_id LIKE 'test-%' "
+                "ORDER BY loaded_at DESC LIMIT 1"
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise RuntimeError(
+                    "No sealed test batch found in PostgreSQL. Run `make predict` before `make evaluate-late`."
+                )
+            test_batch_id = str(row[0])
+
+        late_assign = incremental.link_incremental(
+            conn, late_recs, scorer, model.model_version, batch_id=late_batch_id
+        )
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT s.record_id, l.entity_id, l.confidence
+                FROM record_entity_link l
+                JOIN source_record s USING (record_id)
+                WHERE s.batch_id = ANY(%s)
+                ORDER BY s.record_id
+                """,
+                ([test_batch_id, late_batch_id],),
+            )
+            rows = cur.fetchall()
+
+    combined = pd.DataFrame(rows, columns=ASSIGNMENT_COLUMNS)
+    combined["record_id"] = load.strip_namespace(combined["record_id"])
+    write_predictions(combined, output_path)
+
+    test_truth = _extract_truth(pd.DataFrame(), test_truth_path)
+    late_truth = _extract_truth(pd.DataFrame(), late_truth_path)
+    all_truth = pd.concat([test_truth, late_truth], ignore_index=True)
+
+    test_after_late_prf = metrics.pairwise_prf(combined, test_truth)
+    combined_prf = metrics.pairwise_prf(combined, all_truth)
+    decisions = late_assign["decision"].value_counts().to_dict() if not late_assign.empty else {}
+
+    result = {
+        "late_records": len(late_recs),
+        "decisions": decisions,
+        "test_only_after_late": test_after_late_prf,
+        "test_plus_late": combined_prf,
+    }
+    reports_dir = _resolve_path(cfg["paths"]["reports_dir"])
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    (reports_dir / "late_metrics.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+
+    print(
+        f"Late batch ({len(late_recs)} records, decisions={decisions}):\n"
+        f"  Test + late_test ({len(combined)} records): "
+        f"P={combined_prf['precision']:.4f}  R={combined_prf['recall']:.4f}  F1={combined_prf['f1']:.4f}"
+    )
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -400,6 +547,17 @@ def main(argv: list[str] | None = None) -> int:
     p_eval.add_argument("--output", default=None)
     p_eval.add_argument("--source", default="auto")
 
+    p_eval_test = sub.add_parser("evaluate-test")
+    p_eval_test.add_argument("--predictions", default="predictions/predictions.csv")
+    p_eval_test.add_argument("--truth", default="data/truth/test_truth.csv")
+    p_eval_test.add_argument("--input", default="data/splits/test")
+
+    p_eval_late = sub.add_parser("evaluate-late")
+    p_eval_late.add_argument("--late-input", default="data/splits/late_test")
+    p_eval_late.add_argument("--test-truth", default="data/truth/test_truth.csv")
+    p_eval_late.add_argument("--late-truth", default="data/truth/late_test_truth.csv")
+    p_eval_late.add_argument("--output", default="predictions/predictions_with_late.csv")
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "load":
@@ -414,6 +572,19 @@ def main(argv: list[str] | None = None) -> int:
                 truth_path=args.truth,
                 output_report=args.output,
                 source=args.source,
+            )
+        elif args.cmd == "evaluate-test":
+            run_evaluate_test(
+                predictions_path=args.predictions,
+                truth_path=args.truth,
+                test_input_path=args.input,
+            )
+        elif args.cmd == "evaluate-late":
+            run_evaluate_late(
+                late_input_path=args.late_input,
+                test_truth_path=args.test_truth,
+                late_truth_path=args.late_truth,
+                output_path=args.output,
             )
     except RuntimeError as exc:
         log.error("%s", exc)

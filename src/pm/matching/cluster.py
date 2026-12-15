@@ -212,18 +212,46 @@ def cluster(
         if prob >= conf_cfg.t_link and (id_l, id_r) not in cannot_link_pairs and id_l in graph and id_r in graph:
             graph.add_edge(id_l, id_r, prob=prob)
 
+    # Pull any low-scoring contradiction edges inside connected components (>=3 nodes) so
+    # chains like Father <-> Sparse <-> Son (where Father <-> Son scored ~0.0) get split.
+    comp_id_by_node: dict[str, int] = {}
+    comps_list = [sorted(c) for c in nx.connected_components(graph)]
+    for cid, nodes in enumerate(comps_list):
+        if len(nodes) >= 3:
+            for n in nodes:
+                comp_id_by_node[n] = cid
+    if comp_id_by_node and not scored.empty:
+        low_mask = (
+            (scored["prob"] < conf_cfg.t_low)
+            & scored["record_id_l"].astype(str).isin(comp_id_by_node)
+            & scored["record_id_r"].astype(str).isin(comp_id_by_node)
+        )
+        for id_l, id_r, prob_val in zip(
+            scored.loc[low_mask, "record_id_l"].astype(str),
+            scored.loc[low_mask, "record_id_r"].astype(str),
+            scored.loc[low_mask, "prob"].astype(float),
+        ):
+            if comp_id_by_node[id_l] == comp_id_by_node[id_r] and id_l != id_r:
+                key = (id_l, id_r) if id_l < id_r else (id_r, id_l)
+                if key not in pair_probs:
+                    pair_probs[key] = prob_val
+
     final_clusters: list[list[str]] = []
     cut_pairs: dict[tuple[str, str], str] = {}
 
-    for comp in nx.connected_components(graph):
-        nodes = sorted(comp)
+    for nodes in comps_list:
         if len(nodes) == 1:
             final_clusters.append(nodes)
             continue
 
         internal_probs = [data["prob"] for _, _, data in graph.subgraph(nodes).edges(data=True)]
         min_edge = min(internal_probs) if internal_probs else 1.0
-        if len(nodes) > conf_cfg.max_size or min_edge < conf_cfg.t_strong:
+        has_contradiction = len(nodes) >= 3 and any(
+            pair_probs.get((nodes[i], nodes[j]), 1.0) < conf_cfg.t_low
+            for i in range(len(nodes))
+            for j in range(i + 1, len(nodes))
+        )
+        if len(nodes) > conf_cfg.max_size or min_edge < conf_cfg.t_strong or has_contradiction:
             subclusters = _split_component(nodes, pair_probs, cannot_link_pairs, conf_cfg.t_link)
             node_to_sub: dict[str, int] = {}
             for sub_idx, sub in enumerate(subclusters):

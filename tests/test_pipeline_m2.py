@@ -198,3 +198,20 @@ def test_run_predict_namespaces_colliding_test_ids_and_uses_tuned_thresholds(tmp
         **test_cfg["matching"],
         **model.metadata["thresholds"],
     }
+
+    # Verify evaluate-test compares predictions CSV against rules baseline
+    truth_csv = tmp_path / "test_truth.csv"
+    pd.DataFrame(
+        [
+            {"record_id": "clinic:c1", "true_entity_id": "E1"},
+            {"record_id": "lab:l1", "true_entity_id": "E1"},
+            {"record_id": "pharmacy:p99", "true_entity_id": "E2"},
+        ]
+    ).to_csv(truth_csv, index=False)
+    res = pipeline.run_evaluate_test(
+        predictions_path=str(out_csv),
+        truth_path=str(truth_csv),
+        test_input_path=str(test_csv),
+    )
+    assert res["model"]["f1"] == 1.0
+    assert (tmp_path / "reports" / "test_metrics.json").exists()

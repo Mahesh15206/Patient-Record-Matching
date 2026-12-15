@@ -20,6 +20,7 @@ _FEATURE_PHRASES: dict[str, tuple[str, str]] = {
     "address_token_set_ratio": ("address similar", "address differs"),
     "postcode_eq": ("postcode matches", "postcode differs"),
     "member_exact_or_suffix": ("member ID matches", "member ID differs"),
+    "email_exact": ("email matches", "email differs"),
     "gender_conflict": ("gender matches", "gender conflicts"),
     "same_source": ("same source", "different sources"),
 }

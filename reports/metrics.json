@@ -1,0 +1,845 @@
+{
+  "model_version": "20261215-62425d6",
+  "blocking": {
+    "blocking_recall": 0.9721505191303849,
+    "reduction_ratio": 0.9994787574505296,
+    "candidate_count": 104285.0,
+    "true_pairs": 34866.0
+  },
+  "pair_pr_auc": 0.9998607351566852,
+  "pairwise": {
+    "precision": 0.999033731553057,
+    "recall": 0.9785751161590088,
+    "f1": 0.9886986003651221
+  },
+  "sealed_test": {},
+  "late_batch": {},
+  "review_queue_size": 786,
+  "review_queue_metrics": {
+    "count": 786,
+    "true_matches_in_queue": 310,
+    "false_pairs_in_queue": 476,
+    "queue_match_rate": 0.3944020356234097,
+    "human_resolved_precision": 1.0
+  },
+  "model_comparison": {
+    "rules": {
+      "pr_auc": 0.9752919626672466,
+      "precision": 0.8906877174203907,
+      "recall": 0.9570155261644623,
+      "f1": 0.9226611226611227
+    },
+    "logistic": {
+      "pr_auc": 0.9987355303268775,
+      "precision": 0.9955739156093243,
+      "recall": 0.9700977573317999,
+      "f1": 0.9826707441386341
+    },
+    "lightgbm": {
+      "pr_auc": 0.9995789428935635,
+      "precision": 0.9919354838709677,
+      "recall": 0.972541690626797,
+      "f1": 0.9821428571428571
+    }
+  },
+  "ablation": [
+    {
+      "step": "Base features + connected components",
+      "pr_auc": 0.9997627192756487,
+      "precision": 1.0,
+      "recall": 0.9827956989247312,
+      "f1": 0.9913232104121474
+    },
+    {
+      "step": "+ Name rarity features",
+      "pr_auc": 0.999825693820151,
+      "precision": 0.9970997679814385,
+      "recall": 0.9858064516129033,
+      "f1": 0.9914209501838368
+    },
+    {
+      "step": "+ Swap & token-set features",
+      "pr_auc": 0.9999127707242804,
+      "precision": 1.0,
+      "recall": 0.9843727598566309,
+      "f1": 0.9921248464706307
+    },
+    {
+      "step": "+ Risky-component splitting",
+      "pr_auc": 0.9999127707242804,
+      "precision": 1.0,
+      "recall": 0.9770609318996416,
+      "f1": 0.9883973894126178
+    },
+    {
+      "step": "+ Hard cannot-link rules",
+      "pr_auc": 0.9999127707242804,
+      "precision": 1.0,
+      "recall": 0.9754838709677419,
+      "f1": 0.9875898105813193
+    }
+  ],
+  "threshold_curve": [
+    {
+      "t_link": 0.35,
+      "precision": 0.9977012832077283,
+      "recall": 0.9834222451672117,
+      "f1": 0.990510305779036,
+      "review_count": 806.0
+    },
+    {
+      "t_link": 0.45,
+      "precision": 0.998280935870167,
+      "recall": 0.9826765330121034,
+      "f1": 0.9904172749215893,
+      "review_count": 862.0
+    },
+    {
+      "t_link": 0.55,
+      "precision": 0.9983912013338403,
+      "recall": 0.9789479722365628,
+      "f1": 0.988573993888752,
+      "review_count": 776.0
+    },
+    {
+      "t_link": 0.65,
+      "precision": 0.9985024225517545,
+      "recall": 0.9752767739344921,
+      "f1": 0.986752949028598,
+      "review_count": 727.0
+    },
+    {
+      "t_link": 0.75,
+      "precision": 0.9985865308165729,
+      "recall": 0.9726094189181438,
+      "f1": 0.9854268071195059,
+      "review_count": 714.0
+    },
+    {
+      "t_link": 0.85,
+      "precision": 0.9993137196395536,
+      "recall": 0.9605632994894739,
+      "f1": 0.9795554255630301,
+      "review_count": 975.0
+    }
+  ],
+  "top_feature_importance": [
+    {
+      "feature": "matched_keys_count",
+      "importance": 683109.3054410219
+    },
+    {
+      "feature": "dob_exact",
+      "importance": 124587.0368925631
+    },
+    {
+      "feature": "full_token_set_ratio",
+      "importance": 41632.415999919176
+    },
+    {
+      "feature": "dob_dm_swap_eq",
+      "importance": 39730.52726137638
+    },
+    {
+      "feature": "birth_year_diff",
+      "importance": 23511.849602550268
+    },
+    {
+      "feature": "member_exact_or_suffix",
+      "importance": 21610.35791501403
+    },
+    {
+      "feature": "first_jw",
+      "importance": 21320.77072262764
+    },
+    {
+      "feature": "phone_exact",
+      "importance": 15299.000297576189
+    },
+    {
+      "feature": "first_rarity_min",
+      "importance": 10625.510201513767
+    },
+    {
+      "feature": "last_jw",
+      "importance": 10398.50092831254
+    },
+    {
+      "feature": "address_token_set_ratio",
+      "importance": 9433.146650016308
+    },
+    {
+      "feature": "gender_eq",
+      "importance": 8757.488887518644
+    },
+    {
+      "feature": "last_rarity_min",
+      "importance": 8649.678540438414
+    },
+    {
+      "feature": "dob_one_digit_diff",
+      "importance": 6055.011611700058
+    },
+    {
+      "feature": "first_lev",
+      "importance": 5783.919915676117
+    }
+  ],
+  "error_analysis": {
+    "false_merges_count": 33,
+    "missed_links_count": 747,
+    "same_household_false_merges": 27,
+    "namesake_false_merges": 1,
+    "false_merges_by_source_pair": {
+      "clinic - clinic": 1,
+      "clinic - hospital": 4,
+      "clinic - pharmacy": 2,
+      "clinic - insurer": 1,
+      "hospital - pharmacy": 6,
+      "hospital - insurer": 4,
+      "hospital - hospital": 5,
+      "hospital - lab": 1,
+      "insurer - pharmacy": 5,
+      "insurer - lab": 2,
+      "insurer - insurer": 1,
+      "pharmacy - pharmacy": 1
+    },
+    "missed_links_by_source_pair": {
+      "clinic - clinic": 38,
+      "clinic - insurer": 54,
+      "clinic - pharmacy": 114,
+      "clinic - lab": 73,
+      "clinic - hospital": 35,
+      "hospital - lab": 40,
+      "hospital - insurer": 22,
+      "hospital - pharmacy": 41,
+      "hospital - hospital": 3,
+      "insurer - insurer": 32,
+      "insurer - lab": 51,
+      "insurer - pharmacy": 66,
+      "lab - pharmacy": 96,
+      "lab - lab": 35,
+      "pharmacy - pharmacy": 47
+    },
+    "false_merges_by_field": {
+      "first_name": 29,
+      "last_name": 9,
+      "gender": 8,
+      "address_norm": 15,
+      "dob": 6,
+      "missing_or_ambiguous_fields": 1
+    },
+    "missed_links_by_field": {
+      "first_name": 463,
+      "missing_or_ambiguous_fields": 139,
+      "last_name": 344,
+      "gender": 52,
+      "address_norm": 100,
+      "dob": 83,
+      "phone": 22
+    },
+    "false_merge_examples": [
+      {
+        "left": {
+          "record_id": "clinic:C0047612",
+          "source": "clinic",
+          "full_name": "kvaya bose",
+          "dob": "1937-04-01",
+          "gender": "U",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "right": {
+          "record_id": "clinic:C0047613",
+          "source": "clinic",
+          "full_name": "bose vinaya",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "prob": 0.9415620614401545,
+        "disagreed_fields": [
+          "first_name",
+          "last_name",
+          "gender"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0051989",
+          "P0051990"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0047612",
+          "source": "clinic",
+          "full_name": "kvaya bose",
+          "dob": "1937-04-01",
+          "gender": "U",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "right": {
+          "record_id": "hospital:H0027770",
+          "source": "hospital",
+          "full_name": "vinaya bose",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": null,
+          "address_norm": "312 dutta nagar thrissur"
+        },
+        "prob": 0.8939476725774793,
+        "disagreed_fields": [
+          "first_name",
+          "gender",
+          "address_norm"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0051989",
+          "P0051990"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0047612",
+          "source": "clinic",
+          "full_name": "kvaya bose",
+          "dob": "1937-04-01",
+          "gender": "U",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "right": {
+          "record_id": "hospital:H0027771",
+          "source": "hospital",
+          "full_name": "vinaya bose",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur"
+        },
+        "prob": 0.8980721153676972,
+        "disagreed_fields": [
+          "first_name",
+          "gender",
+          "address_norm"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0051989",
+          "P0051990"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0047612",
+          "source": "clinic",
+          "full_name": "kvaya bose",
+          "dob": "1937-04-01",
+          "gender": "U",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "right": {
+          "record_id": "pharmacy:RX0043567",
+          "source": "pharmacy",
+          "full_name": "vinaya bose",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur"
+        },
+        "prob": 0.9286672422656118,
+        "disagreed_fields": [
+          "first_name",
+          "gender",
+          "address_norm"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0051989",
+          "P0051990"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0047612",
+          "source": "clinic",
+          "full_name": "kvaya bose",
+          "dob": "1937-04-01",
+          "gender": "U",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "right": {
+          "record_id": "pharmacy:RX0043568",
+          "source": "pharmacy",
+          "full_name": "vinaya bse",
+          "dob": "1937-01-04",
+          "gender": "F",
+          "phone": null,
+          "address_norm": "312 dutta nagar thrissur"
+        },
+        "prob": 0.9694892435341925,
+        "disagreed_fields": [
+          "first_name",
+          "last_name",
+          "dob",
+          "gender",
+          "address_norm"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0051989",
+          "P0051990"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0047613",
+          "source": "clinic",
+          "full_name": "bose vinaya",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "right": {
+          "record_id": "hospital:H0027768",
+          "source": "hospital",
+          "full_name": "kavya bose",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur"
+        },
+        "prob": 0.7511004933486812,
+        "disagreed_fields": [
+          "first_name",
+          "last_name",
+          "address_norm"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0051990",
+          "P0051989"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0047613",
+          "source": "clinic",
+          "full_name": "bose vinaya",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "right": {
+          "record_id": "hospital:H0027769",
+          "source": "hospital",
+          "full_name": "kavya bose",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur"
+        },
+        "prob": 0.7511004933486812,
+        "disagreed_fields": [
+          "first_name",
+          "last_name",
+          "address_norm"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0051990",
+          "P0051989"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0047613",
+          "source": "clinic",
+          "full_name": "bose vinaya",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "right": {
+          "record_id": "insurer:M0035556",
+          "source": "insurer",
+          "full_name": "kavya bose",
+          "dob": "1937-04-01",
+          "gender": "F",
+          "phone": "6478507966",
+          "address_norm": "312 dutta nagar thrissur 794553"
+        },
+        "prob": 0.7770352710341049,
+        "disagreed_fields": [
+          "first_name",
+          "last_name"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0051990",
+          "P0051989"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "hospital:H0000321",
+          "source": "hospital",
+          "full_name": "viraj korpal",
+          "dob": "1984-06-02",
+          "gender": "M",
+          "phone": null,
+          "address_norm": "892 sandhu nagar shivpuri"
+        },
+        "right": {
+          "record_id": "pharmacy:RX0010804",
+          "source": "pharmacy",
+          "full_name": "v korpal",
+          "dob": null,
+          "gender": "M",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "first_name"
+        ],
+        "same_household_lookalike": false,
+        "namesake": false,
+        "true_entities": [
+          "P0000587",
+          "P0012997"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "hospital:H0001071",
+          "source": "hospital",
+          "full_name": "girik narang",
+          "dob": "1972-05-14",
+          "gender": "M",
+          "phone": "8643967320",
+          "address_norm": "751 prashad street jaipur"
+        },
+        "right": {
+          "record_id": "insurer:M0001332",
+          "source": "insurer",
+          "full_name": "girik narang",
+          "dob": null,
+          "gender": "U",
+          "phone": null,
+          "address_norm": "751 prashad street jaipur 268803"
+        },
+        "prob": 0.7945121379662943,
+        "disagreed_fields": [
+          "gender",
+          "address_norm"
+        ],
+        "same_household_lookalike": true,
+        "namesake": false,
+        "true_entities": [
+          "P0001948",
+          "P0001947"
+        ]
+      }
+    ],
+    "missed_link_examples": [
+      {
+        "left": {
+          "record_id": "clinic:C0000653",
+          "source": "clinic",
+          "full_name": "leela lal handa",
+          "dob": "1950-06-17",
+          "gender": "F",
+          "phone": "6553872456",
+          "address_norm": "972 borra layout rohtak 138656"
+        },
+        "right": {
+          "record_id": "clinic:C0000654",
+          "source": "clinic",
+          "full_name": "l handa",
+          "dob": null,
+          "gender": "F",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "first_name"
+        ],
+        "pred_entities": [
+          39,
+          40
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0000654",
+          "source": "clinic",
+          "full_name": "l handa",
+          "dob": null,
+          "gender": "F",
+          "phone": null,
+          "address_norm": null
+        },
+        "right": {
+          "record_id": "clinic:C0000655",
+          "source": "clinic",
+          "full_name": "leela lal handa",
+          "dob": "1950-06-17",
+          "gender": "F",
+          "phone": "6553872456",
+          "address_norm": "972 borra layout rohtak 138656"
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "first_name"
+        ],
+        "pred_entities": [
+          40,
+          39
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0000654",
+          "source": "clinic",
+          "full_name": "l handa",
+          "dob": null,
+          "gender": "F",
+          "phone": null,
+          "address_norm": null
+        },
+        "right": {
+          "record_id": "insurer:M0000500",
+          "source": "insurer",
+          "full_name": "leela handa",
+          "dob": "1950-06-17",
+          "gender": "F",
+          "phone": "6553872456",
+          "address_norm": "972 borra layout rohtak 138656"
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "first_name"
+        ],
+        "pred_entities": [
+          40,
+          39
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0000654",
+          "source": "clinic",
+          "full_name": "l handa",
+          "dob": null,
+          "gender": "F",
+          "phone": null,
+          "address_norm": null
+        },
+        "right": {
+          "record_id": "insurer:M0000501",
+          "source": "insurer",
+          "full_name": "lela handa",
+          "dob": "1950-06-17",
+          "gender": "F",
+          "phone": "6553872456",
+          "address_norm": "972 borra layout rohtak 138656"
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "first_name"
+        ],
+        "pred_entities": [
+          40,
+          39
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0000654",
+          "source": "clinic",
+          "full_name": "l handa",
+          "dob": null,
+          "gender": "F",
+          "phone": null,
+          "address_norm": null
+        },
+        "right": {
+          "record_id": "pharmacy:RX0000596",
+          "source": "pharmacy",
+          "full_name": "leela handa",
+          "dob": "1950-06-17",
+          "gender": "F",
+          "phone": "6553872456",
+          "address_norm": "972 borra layout rohtak"
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "first_name"
+        ],
+        "pred_entities": [
+          40,
+          39
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0000714",
+          "source": "clinic",
+          "full_name": "xiti sur",
+          "dob": "1971-03-26",
+          "gender": "F",
+          "phone": "6872262401",
+          "address_norm": "493 deol colony bhiwandi 570303"
+        },
+        "right": {
+          "record_id": "lab:L0000660",
+          "source": "lab",
+          "full_name": "xiti sur",
+          "dob": null,
+          "gender": "F",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": 0.6911835984157954,
+        "disagreed_fields": [
+          "missing_or_ambiguous_fields"
+        ],
+        "pred_entities": [
+          43,
+          4842
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0000914",
+          "source": "clinic",
+          "full_name": "tritan oza",
+          "dob": "1986-10-24",
+          "gender": "M",
+          "phone": null,
+          "address_norm": "649 hayer nagar raebareli 628682"
+        },
+        "right": {
+          "record_id": "lab:L0000836",
+          "source": "lab",
+          "full_name": "tristan oza",
+          "dob": null,
+          "gender": "M",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "first_name"
+        ],
+        "pred_entities": [
+          58,
+          4845
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0000915",
+          "source": "clinic",
+          "full_name": "tristan oza",
+          "dob": "1986-10-24",
+          "gender": "M",
+          "phone": "8457574208",
+          "address_norm": "649 hayer nagar raebareli 628682"
+        },
+        "right": {
+          "record_id": "lab:L0000836",
+          "source": "lab",
+          "full_name": "tristan oza",
+          "dob": null,
+          "gender": "M",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": 0.5510428997264135,
+        "disagreed_fields": [
+          "missing_or_ambiguous_fields"
+        ],
+        "pred_entities": [
+          58,
+          4845
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0000920",
+          "source": "clinic",
+          "full_name": "manthan purnhit",
+          "dob": null,
+          "gender": "M",
+          "phone": null,
+          "address_norm": null
+        },
+        "right": {
+          "record_id": "hospital:H0000540",
+          "source": "hospital",
+          "full_name": "manthan purohit",
+          "dob": "1980-03-18",
+          "gender": "M",
+          "phone": "8723394061",
+          "address_norm": "720 apte lane thoothukudi"
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "last_name"
+        ],
+        "pred_entities": [
+          60,
+          3300
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0001071",
+          "source": "clinic",
+          "full_name": "saxena xiti",
+          "dob": "1945-05-06",
+          "gender": "F",
+          "phone": "9579563332",
+          "address_norm": "721 bajaj layout jammu 184031"
+        },
+        "right": {
+          "record_id": "insurer:M0000811",
+          "source": "insurer",
+          "full_name": "ixti saxena",
+          "dob": null,
+          "gender": "F",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": null,
+        "disagreed_fields": [
+          "first_name",
+          "last_name"
+        ],
+        "pred_entities": [
+          76,
+          4224
+        ]
+      }
+    ]
+  }
+}

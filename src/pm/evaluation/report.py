@@ -196,7 +196,7 @@ def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "d
     if pw:
         lines.extend(
             [
-                "## 2. Clustering Performance",
+                "## 2. Clustering Performance (Dev)",
                 "",
                 "| Precision | Recall | F1 |",
                 "|---|---|---|",
@@ -204,6 +204,34 @@ def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "d
                 "",
             ]
         )
+
+    sealed = report.get("sealed_test", {})
+    late = report.get("late_batch", {})
+    if sealed or late:
+        lines.extend(
+            [
+                "### Sealed Test & Late-Batch Evaluation",
+                "",
+                "| Evaluation | Precision | Recall | F1 |",
+                "|---|---|---|---|",
+            ]
+        )
+        if sealed.get("rules"):
+            r = sealed["rules"]
+            lines.append(
+                f"| Sealed test — Rules baseline (40,004) | {r['precision']:.4f} | {r['recall']:.4f} | {r['f1']:.4f} |"
+            )
+        if sealed.get("model"):
+            m = sealed["model"]
+            lines.append(
+                f"| Sealed test — LightGBM (`predictions.csv`) | {m['precision']:.4f} | {m['recall']:.4f} | {m['f1']:.4f} |"
+            )
+        if late.get("test_plus_late"):
+            lt = late["test_plus_late"]
+            lines.append(
+                f"| Sealed test + late batch (`link_incremental`) | {lt['precision']:.4f} | {lt['recall']:.4f} | {lt['f1']:.4f} |"
+            )
+        lines.append("")
 
     comp = report.get("model_comparison", {})
     if comp:
@@ -276,13 +304,46 @@ def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "d
             [
                 "## 7. Error Analysis",
                 "",
-                f"- **False merges:** {ea.get('false_merges_count', 0)}",
+                f"- **False merges:** {ea.get('false_merges_count', 0)} "
+                f"(same-household twins/families: {ea.get('same_household_false_merges', 0)}, "
+                f"cross-household namesakes: {ea.get('namesake_false_merges', 0)})",
                 f"- **Missed links:** {ea.get('missed_links_count', 0)}",
-                f"- **False merges by field:** `{ea.get('false_merges_by_field', {})}`",
-                f"- **Missed links by field:** `{ea.get('missed_links_by_field', {})}`",
                 "",
             ]
         )
+        fm_src = ea.get("false_merges_by_source_pair", {})
+        ml_src = ea.get("missed_links_by_source_pair", {})
+        if fm_src or ml_src:
+            lines.extend(["| Source pair | False merges | Missed links |", "|---|---|---|"])
+            for sp in sorted(set(fm_src) | set(ml_src)):
+                lines.append(f"| {sp} | {fm_src.get(sp, 0)} | {ml_src.get(sp, 0)} |")
+            lines.append("")
+
+        fm_fld = ea.get("false_merges_by_field", {})
+        ml_fld = ea.get("missed_links_by_field", {})
+        if fm_fld or ml_fld:
+            lines.extend(["| Disagreeing field | False merges | Missed links |", "|---|---|---|"])
+            for fld in sorted(set(fm_fld) | set(ml_fld)):
+                lines.append(f"| `{fld}` | {fm_fld.get(fld, 0)} | {ml_fld.get(fld, 0)} |")
+            lines.append("")
+
+        for heading, key in (
+            ("Sample False Merges", "false_merge_examples"),
+            ("Sample Missed Links", "missed_link_examples"),
+        ):
+            examples = ea.get(key, [])
+            if examples:
+                lines.extend([f"### {heading}", ""])
+                for idx, ex in enumerate(examples[:5], start=1):
+                    l_rec, r_rec = ex["left"], ex["right"]
+                    lines.append(
+                        f"{idx}. `{l_rec.get('record_id')}` ({l_rec.get('full_name')}, {l_rec.get('dob')}, "
+                        f"{l_rec.get('gender')}, {l_rec.get('phone')}) vs "
+                        f"`{r_rec.get('record_id')}` ({r_rec.get('full_name')}, {r_rec.get('dob')}, "
+                        f"{r_rec.get('gender')}, {r_rec.get('phone')}) — "
+                        f"prob={ex.get('prob')}, disagreed={ex.get('disagreed_fields')}"
+                    )
+                lines.append("")
 
     rq = report.get("review_queue_metrics", {})
     if rq:

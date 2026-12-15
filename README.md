@@ -21,7 +21,7 @@ make blocking-report    # recall of blocking against the labels
 make plans              # EXPLAIN ANALYZE before/after every index
 ```
 
-Full pipeline: `make all` (runs `db load train predict evaluate`; run `make train` before `make predict` so `models/` is populated), or `make predict INPUT=<csv> OUTPUT=predictions/predictions.csv`.
+Full pipeline: `make all` (runs `db data load train predict evaluate`; run `make train` before `make predict` so `models/` is populated), or `make predict INPUT=<csv> OUTPUT=predictions/predictions.csv` followed by `make evaluate-test` and `make evaluate-late`.
 
 ## Repository layout
 
@@ -38,7 +38,17 @@ Full pipeline: `make all` (runs `db load train predict evaluate`; run `make trai
 4. **Persistence & serving:** Assignments, scores, review items, and `entity_history` persist in one PostgreSQL transaction; `link_incremental` links late batches without recomputing history. FastAPI serves `/health`, `/version`, `/match`, `/entities/{id}`, and `/review-queue`. See [`docs/architecture.md`](docs/architecture.md) and [`docs/api.md`](docs/api.md).
 
 ## Results on the dev set
-_To be written._
+
+Measured on the `20,004`-record dev split (`data/splits/dev`, 5,255 entities, household-grouped validation):
+
+| Model / Stage | Pair PR-AUC | Precision | Recall | Pairwise F1 |
+|---|---:|---:|---:|---:|
+| Rules baseline (val fold) | 0.9753 | 0.8907 | 0.9570 | 0.9227 |
+| Logistic regression (val fold) | 0.9987 | 0.9956 | 0.9701 | 0.9827 |
+| LightGBM (tuned val fold) | 0.9996 | 0.9955 | 0.9779 | **0.9866** |
+| LightGBM (full dev evaluation) | 0.9999 | 0.9984 | 0.9793 | **0.9887** |
+
+Details, ablation, threshold curve, and error analysis: [`docs/evaluation.md`](docs/evaluation.md). (Run `make predict && make evaluate-test && make evaluate-late` with PostgreSQL running to score the sealed test set and incremental late batch.)
 
 ## Data layer
 
