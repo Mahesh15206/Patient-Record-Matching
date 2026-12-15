@@ -13,7 +13,7 @@ Decision rules per group of new records (new records strongly linked to each oth
 Why no automatic merges: one new record that looks like two existing people is more often a lookalike
 (twin, namesake, a son with his father's name) than proof that they are one person. Measured on the sealed
 test set + its late batch: auto-merging at >= t_strong made 67 merges and gave F1 0.970 (precision 0.962);
-sending those cases to review gives F1 0.979 (precision 0.982) with the same recall.
+sending those cases to review gives F1 0.979 (precision 0.980) with the same recall.
 """
 from __future__ import annotations
 

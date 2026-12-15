@@ -134,6 +134,6 @@ under 0.05 ms. At 50M+ rows the plan is **hash partitioning on `bk_lastmeta_by`*
   existing entities on its own: a new record that matches several entities joins the best one, and the other
   links go to the review queue (accepting one merges them, with history). Measured on the sealed test set +
   its 1,549-record late batch: automatic merging gave F1 0.970 (precision 0.962); review instead gives
-  **F1 0.979** (precision 0.982, recall 0.977). `make evaluate-late` reproduces it.
+  **F1 0.979** (precision 0.980, recall 0.978). `make evaluate-late` reproduces it.
 - **A second data set that reuses record ids** (e.g. a file whose ids restart at 1) is rejected with a clear
   error instead of being silently skipped; prediction namespaces its ids (`namespace_ids` / `strip_namespace`).
