@@ -435,7 +435,7 @@ Full history: [commits on `main`](https://github.com/Mahesh15206/Patient-Record-
 
 Both members used AI coding agents (Member 1: Claude; Member 2: Antigravity) to plan, write and review code. Every
 change was checked by running it: tests, lint, PostgreSQL CI, query plans and metrics on real runs. **[`AI_USAGE.md`](AI_USAGE.md)**
-lists 15 concrete cases where the agent was wrong and how we caught each one, for example:
+describes how we worked with the agents and 9 concrete cases where the agent was wrong and how we caught each one, for example:
 - the first blocking keys missed 9% of true matches (caught by measuring recall per key and inspecting missed pairs);
 - the loader silently dropped test records that reused dev IDs, giving **F1 = 0** (caught by an end-to-end test);
 - a prediction run hung for 10 minutes on a stale query plan (caught with `pg_stat_activity` and `EXPLAIN`);
@@ -456,4 +456,4 @@ lists 15 concrete cases where the agent was wrong and how we caught each one, fo
 | [`docs/evaluation.md`](docs/evaluation.md) | model comparison, sealed test, late batch, ablation, threshold curve, feature importance, error analysis, review queue |
 | [`docs/runbook.md`](docs/runbook.md) | setup, every command, troubleshooting |
 | [`docs/limitations.md`](docs/limitations.md) | known limitations |
-| [`AI_USAGE.md`](AI_USAGE.md) | AI tools used and where they were wrong |
+| [`AI_USAGE.md`](AI_USAGE.md) | AI tools, how we worked with them, and where they were wrong |
