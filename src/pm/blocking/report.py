@@ -1,6 +1,6 @@
 """Blocking quality report (Member 1): recall of true matches and how many comparisons blocking avoids.
 
-    python -m pm.blocking.report            # uses everything loaded + data/interim/labels.csv
+    python -m pm.blocking.report            # everything loaded; recall on history + dev truth (never test)
 """
 from __future__ import annotations
 

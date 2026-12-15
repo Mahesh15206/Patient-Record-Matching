@@ -66,7 +66,7 @@ def _dob_part(d) -> str:
 
 
 def add_block_keys(df: pd.DataFrame) -> pd.DataFrame:
-    """Blocking keys (PROJECT_PLAN.md 4.4). A pair becomes a candidate if it shares ANY key."""
+    """Blocking keys (see docs/data_model.md). A pair becomes a candidate if it shares ANY key."""
     by = df["birth_year"].astype("object").where(df["birth_year"].notna(), None)
 
     df["bk_lastmeta_by"] = [_key(m, y) for m, y in zip(df["last_metaphone"], by)]
