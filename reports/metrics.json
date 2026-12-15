@@ -1,5 +1,5 @@
 {
-  "model_version": "20261215-62425d6",
+  "model_version": "20261215-c247816",
   "blocking": {
     "blocking_recall": 0.9721505191303849,
     "reduction_ratio": 0.9994787574505296,
@@ -8,38 +8,68 @@
   },
   "pair_pr_auc": 0.9998607351566852,
   "pairwise": {
-    "precision": 0.999033731553057,
-    "recall": 0.9785751161590088,
-    "f1": 0.9886986003651221
+    "precision": 0.9989206219551329,
+    "recall": 0.9821029082774049,
+    "f1": 0.9904403789138766
   },
-  "sealed_test": {},
-  "late_batch": {},
-  "review_queue_size": 786,
+  "sealed_test": {
+    "predictions_path": "predictions/predictions.csv",
+    "records": 40004,
+    "model": {
+      "precision": 0.9891807671025424,
+      "recall": 0.9778747049000979,
+      "f1": 0.9834952440242649
+    },
+    "rules": {
+      "precision": 0.6268344608979515,
+      "recall": 0.9536333275752865,
+      "f1": 0.7564472204301383
+    }
+  },
+  "late_batch": {
+    "late_records": 1549,
+    "decisions": {
+      "new_entity": 862,
+      "joined_existing": 548,
+      "joined_existing_review": 139
+    },
+    "test_only_after_late": {
+      "precision": 0.9891807671025424,
+      "recall": 0.9778747049000979,
+      "f1": 0.9834952440242649
+    },
+    "test_plus_late": {
+      "precision": 0.9798200995135202,
+      "recall": 0.9781931895227685,
+      "f1": 0.9790059686197393
+    }
+  },
+  "review_queue_size": 773,
   "review_queue_metrics": {
-    "count": 786,
-    "true_matches_in_queue": 310,
-    "false_pairs_in_queue": 476,
-    "queue_match_rate": 0.3944020356234097,
+    "count": 773,
+    "true_matches_in_queue": 202,
+    "false_pairs_in_queue": 571,
+    "queue_match_rate": 0.2613195342820181,
     "human_resolved_precision": 1.0
   },
   "model_comparison": {
     "rules": {
       "pr_auc": 0.9752919626672466,
-      "precision": 0.8906877174203907,
-      "recall": 0.9570155261644623,
-      "f1": 0.9226611226611227
+      "precision": 0.8901803607214429,
+      "recall": 0.9578780908568143,
+      "f1": 0.9227892805207396
     },
     "logistic": {
       "pr_auc": 0.9987355303268775,
-      "precision": 0.9955739156093243,
-      "recall": 0.9700977573317999,
-      "f1": 0.9826707441386341
+      "precision": 0.9970457902511078,
+      "recall": 0.9703852788959172,
+      "f1": 0.9835348972752441
     },
     "lightgbm": {
       "pr_auc": 0.9995789428935635,
-      "precision": 0.9919354838709677,
-      "recall": 0.972541690626797,
-      "f1": 0.9821428571428571
+      "precision": 0.9970479704797048,
+      "recall": 0.9711040828062104,
+      "f1": 0.983905032408419
     }
   },
   "ablation": [
@@ -47,36 +77,36 @@
       "step": "Base features + connected components",
       "pr_auc": 0.9997627192756487,
       "precision": 1.0,
-      "recall": 0.9827956989247312,
-      "f1": 0.9913232104121474
+      "recall": 0.9882437275985663,
+      "f1": 0.9940871070089414
     },
     {
       "step": "+ Name rarity features",
       "pr_auc": 0.999825693820151,
-      "precision": 0.9970997679814385,
-      "recall": 0.9858064516129033,
-      "f1": 0.9914209501838368
+      "precision": 0.9971039675644368,
+      "recall": 0.9872401433691756,
+      "f1": 0.992147539802608
     },
     {
       "step": "+ Swap & token-set features",
       "pr_auc": 0.9999127707242804,
-      "precision": 1.0,
-      "recall": 0.9843727598566309,
-      "f1": 0.9921248464706307
+      "precision": 0.9971056439942113,
+      "recall": 0.9878136200716846,
+      "f1": 0.99243788260713
     },
     {
       "step": "+ Risky-component splitting",
       "pr_auc": 0.9999127707242804,
       "precision": 1.0,
-      "recall": 0.9770609318996416,
-      "f1": 0.9883973894126178
+      "recall": 0.9833691756272401,
+      "f1": 0.9916148619343647
     },
     {
       "step": "+ Hard cannot-link rules",
       "pr_auc": 0.9999127707242804,
       "precision": 1.0,
-      "recall": 0.9754838709677419,
-      "f1": 0.9875898105813193
+      "recall": 0.9817921146953406,
+      "f1": 0.9908124140924547
     }
   ],
   "threshold_curve": [
@@ -186,59 +216,151 @@
     }
   ],
   "error_analysis": {
-    "false_merges_count": 33,
-    "missed_links_count": 747,
+    "false_merges_count": 37,
+    "missed_links_count": 624,
     "same_household_false_merges": 27,
     "namesake_false_merges": 1,
     "false_merges_by_source_pair": {
+      "clinic - pharmacy": 3,
+      "clinic - lab": 2,
       "clinic - clinic": 1,
       "clinic - hospital": 4,
-      "clinic - pharmacy": 2,
       "clinic - insurer": 1,
       "hospital - pharmacy": 6,
       "hospital - insurer": 4,
       "hospital - hospital": 5,
       "hospital - lab": 1,
       "insurer - pharmacy": 5,
-      "insurer - lab": 2,
+      "insurer - lab": 3,
       "insurer - insurer": 1,
       "pharmacy - pharmacy": 1
     },
     "missed_links_by_source_pair": {
-      "clinic - clinic": 38,
-      "clinic - insurer": 54,
-      "clinic - pharmacy": 114,
-      "clinic - lab": 73,
-      "clinic - hospital": 35,
-      "hospital - lab": 40,
-      "hospital - insurer": 22,
-      "hospital - pharmacy": 41,
+      "clinic - clinic": 33,
+      "clinic - insurer": 46,
+      "clinic - pharmacy": 96,
+      "clinic - lab": 55,
+      "clinic - hospital": 28,
+      "hospital - insurer": 17,
+      "hospital - pharmacy": 33,
+      "hospital - lab": 32,
       "hospital - hospital": 3,
-      "insurer - insurer": 32,
-      "insurer - lab": 51,
-      "insurer - pharmacy": 66,
-      "lab - pharmacy": 96,
-      "lab - lab": 35,
-      "pharmacy - pharmacy": 47
+      "insurer - insurer": 27,
+      "insurer - lab": 45,
+      "insurer - pharmacy": 55,
+      "lab - lab": 31,
+      "lab - pharmacy": 78,
+      "pharmacy - pharmacy": 45
     },
     "false_merges_by_field": {
-      "first_name": 29,
-      "last_name": 9,
+      "first_name": 32,
+      "last_name": 11,
+      "missing_or_ambiguous_fields": 2,
       "gender": 8,
       "address_norm": 15,
-      "dob": 6,
-      "missing_or_ambiguous_fields": 1
+      "dob": 6
     },
     "missed_links_by_field": {
-      "first_name": 463,
-      "missing_or_ambiguous_fields": 139,
-      "last_name": 344,
-      "gender": 52,
-      "address_norm": 100,
-      "dob": 83,
-      "phone": 22
+      "first_name": 413,
+      "missing_or_ambiguous_fields": 85,
+      "last_name": 313,
+      "gender": 47,
+      "address_norm": 78,
+      "dob": 67,
+      "phone": 16
     },
     "false_merge_examples": [
+      {
+        "left": {
+          "record_id": "clinic:C0001701",
+          "source": "clinic",
+          "full_name": "abdul batta",
+          "dob": "1951-07-04",
+          "gender": "M",
+          "phone": "8912599998",
+          "address_norm": "393 trivedi colony akola 232707"
+        },
+        "right": {
+          "record_id": "pharmacy:RX0021350",
+          "source": "pharmacy",
+          "full_name": "abdel batta",
+          "dob": null,
+          "gender": "M",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": 0.5103242416823721,
+        "disagreed_fields": [
+          "first_name"
+        ],
+        "same_household_lookalike": false,
+        "namesake": false,
+        "true_entities": [
+          "P0001822",
+          "P0025362"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0023832",
+          "source": "clinic",
+          "full_name": "oza tristan",
+          "dob": "1939-03-13",
+          "gender": "M",
+          "phone": "6339812614",
+          "address_norm": "683 pai street agartala 628671"
+        },
+        "right": {
+          "record_id": "lab:L0000836",
+          "source": "lab",
+          "full_name": "tristan oza",
+          "dob": null,
+          "gender": "M",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": 0.6714249920162518,
+        "disagreed_fields": [
+          "first_name",
+          "last_name"
+        ],
+        "same_household_lookalike": false,
+        "namesake": false,
+        "true_entities": [
+          "P0025941",
+          "P0000985"
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0023833",
+          "source": "clinic",
+          "full_name": "tristan m oza",
+          "dob": "1939-03-13",
+          "gender": "M",
+          "phone": "6339812614",
+          "address_norm": "683 pai street agartala 628671"
+        },
+        "right": {
+          "record_id": "lab:L0000836",
+          "source": "lab",
+          "full_name": "tristan oza",
+          "dob": null,
+          "gender": "M",
+          "phone": null,
+          "address_norm": null
+        },
+        "prob": 0.4354437147489253,
+        "disagreed_fields": [
+          "missing_or_ambiguous_fields"
+        ],
+        "same_household_lookalike": false,
+        "namesake": false,
+        "true_entities": [
+          "P0025941",
+          "P0000985"
+        ]
+      },
       {
         "left": {
           "record_id": "clinic:C0047612",
@@ -464,98 +586,6 @@
           "P0051990",
           "P0051989"
         ]
-      },
-      {
-        "left": {
-          "record_id": "clinic:C0047613",
-          "source": "clinic",
-          "full_name": "bose vinaya",
-          "dob": "1937-04-01",
-          "gender": "F",
-          "phone": "6478507966",
-          "address_norm": "312 dutta nagar thrissur 794553"
-        },
-        "right": {
-          "record_id": "insurer:M0035556",
-          "source": "insurer",
-          "full_name": "kavya bose",
-          "dob": "1937-04-01",
-          "gender": "F",
-          "phone": "6478507966",
-          "address_norm": "312 dutta nagar thrissur 794553"
-        },
-        "prob": 0.7770352710341049,
-        "disagreed_fields": [
-          "first_name",
-          "last_name"
-        ],
-        "same_household_lookalike": true,
-        "namesake": false,
-        "true_entities": [
-          "P0051990",
-          "P0051989"
-        ]
-      },
-      {
-        "left": {
-          "record_id": "hospital:H0000321",
-          "source": "hospital",
-          "full_name": "viraj korpal",
-          "dob": "1984-06-02",
-          "gender": "M",
-          "phone": null,
-          "address_norm": "892 sandhu nagar shivpuri"
-        },
-        "right": {
-          "record_id": "pharmacy:RX0010804",
-          "source": "pharmacy",
-          "full_name": "v korpal",
-          "dob": null,
-          "gender": "M",
-          "phone": null,
-          "address_norm": null
-        },
-        "prob": null,
-        "disagreed_fields": [
-          "first_name"
-        ],
-        "same_household_lookalike": false,
-        "namesake": false,
-        "true_entities": [
-          "P0000587",
-          "P0012997"
-        ]
-      },
-      {
-        "left": {
-          "record_id": "hospital:H0001071",
-          "source": "hospital",
-          "full_name": "girik narang",
-          "dob": "1972-05-14",
-          "gender": "M",
-          "phone": "8643967320",
-          "address_norm": "751 prashad street jaipur"
-        },
-        "right": {
-          "record_id": "insurer:M0001332",
-          "source": "insurer",
-          "full_name": "girik narang",
-          "dob": null,
-          "gender": "U",
-          "phone": null,
-          "address_norm": "751 prashad street jaipur 268803"
-        },
-        "prob": 0.7945121379662943,
-        "disagreed_fields": [
-          "gender",
-          "address_norm"
-        ],
-        "same_household_lookalike": true,
-        "namesake": false,
-        "true_entities": [
-          "P0001948",
-          "P0001947"
-        ]
       }
     ],
     "missed_link_examples": [
@@ -701,34 +731,6 @@
       },
       {
         "left": {
-          "record_id": "clinic:C0000714",
-          "source": "clinic",
-          "full_name": "xiti sur",
-          "dob": "1971-03-26",
-          "gender": "F",
-          "phone": "6872262401",
-          "address_norm": "493 deol colony bhiwandi 570303"
-        },
-        "right": {
-          "record_id": "lab:L0000660",
-          "source": "lab",
-          "full_name": "xiti sur",
-          "dob": null,
-          "gender": "F",
-          "phone": null,
-          "address_norm": null
-        },
-        "prob": 0.6911835984157954,
-        "disagreed_fields": [
-          "missing_or_ambiguous_fields"
-        ],
-        "pred_entities": [
-          43,
-          4842
-        ]
-      },
-      {
-        "left": {
           "record_id": "clinic:C0000914",
           "source": "clinic",
           "full_name": "tritan oza",
@@ -752,7 +754,7 @@
         ],
         "pred_entities": [
           58,
-          4845
+          1623
         ]
       },
       {
@@ -780,7 +782,7 @@
         ],
         "pred_entities": [
           58,
-          4845
+          1623
         ]
       },
       {
@@ -808,7 +810,7 @@
         ],
         "pred_entities": [
           60,
-          3300
+          3296
         ]
       },
       {
@@ -837,7 +839,37 @@
         ],
         "pred_entities": [
           76,
-          4224
+          4213
+        ]
+      },
+      {
+        "left": {
+          "record_id": "clinic:C0001669",
+          "source": "clinic",
+          "full_name": "abdul bajaj",
+          "dob": null,
+          "gender": "U",
+          "phone": null,
+          "address_norm": "172 sampath colony bihar sharif 508920"
+        },
+        "right": {
+          "record_id": "insurer:M0001228",
+          "source": "insurer",
+          "full_name": "abudl bajaj",
+          "dob": "2011-03-08",
+          "gender": "M",
+          "phone": "6291900437",
+          "address_norm": "479 oza main road tezpur 473146"
+        },
+        "prob": 0.4850818750916178,
+        "disagreed_fields": [
+          "first_name",
+          "gender",
+          "address_norm"
+        ],
+        "pred_entities": [
+          126,
+          4223
         ]
       }
     ]

@@ -34,7 +34,7 @@ Example response (`200`):
 ```
 
 ### `POST /match`
-Normalizes an incoming patient record, retrieves candidates via `candidates_for_record`, builds pair features, scores with the loaded model, and returns top-`k` matches with probabilities, linked `entity_id`, and human-readable reasons.
+Normalizes an incoming patient record, retrieves candidates via `candidates_for_record`, builds pair features, scores with the loaded model, and returns top-`k` matches with probabilities, linked `entity_id`, and human-readable reasons (with any load namespace stripped from returned `record_id`s).
 
 Malformed `dob` or `gender` values return HTTP `422` validation errors rather than `500`.
 
@@ -85,7 +85,7 @@ Example response (`200`):
       "dob": "1985-04-03",
       "gender": "M",
       "phone": "5551234567",
-      "address_norm": "12 oak street",
+      "postcode": "10001",
       "confidence": 0.96,
       "method": "model",
       "model_version": "20261214-be257d9"
@@ -117,7 +117,7 @@ Example response (`200`):
 ```
 
 ### `POST /review-queue/{review_id}/resolve`
-Accepts or rejects a review queue item (`{"decision": "accept" | "reject", "reason": "..."}`) and applies merge/unmerge via `pm.persist.links`.
+Accepts or rejects a review queue item (`{"decision": "accept" | "reject", "reason": "..."}`) and either merges the two records' entities or keeps them apart via `pm.persist.links.resolve_review`.
 
 Example request:
 ```json
@@ -131,13 +131,7 @@ Example response (`200`):
 ```json
 {
   "resolved": true,
-  "item": {
-    "review_id": 1,
-    "record_id_l": "clinic:1",
-    "record_id_r": "lab:9",
-    "prob": 0.52,
-    "reason": "DOB matches; phone differs; different sources",
-    "status": "accepted"
-  }
+  "review_id": 1,
+  "status": "accepted"
 }
 ```

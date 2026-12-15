@@ -16,6 +16,7 @@ from pm import db
 from pm.blocking import candidates
 from pm.config import ROOT, git_sha, settings
 from pm.contracts import CANDIDATE_COLUMNS
+from pm.ingest import load
 from pm.matching import features, review, score, train
 from pm.normalize import normalize
 from pm.persist import links
@@ -206,6 +207,12 @@ def match_record(
         .sort_values("prob", ascending=False)
         .head(payload.top_k)
     )
+    stripped_ids = dict(
+        zip(
+            ranked["record_id_r"].astype(str),
+            load.strip_namespace(ranked["record_id_r"]).astype(str),
+        )
+    )
     matches: list[MatchCandidate] = []
     for row in ranked.itertuples(index=False):
         target_id = str(row.record_id_r)
@@ -221,7 +228,7 @@ def match_record(
         )
         matches.append(
             MatchCandidate(
-                record_id=target_id,
+                record_id=stripped_ids[target_id],
                 prob=float(row.prob),
                 entity_id=entity_map.get(target_id),
                 matched_keys=key_lookup.get(target_id, ""),
@@ -241,6 +248,8 @@ def get_entity(entity_id: int, conn: Annotated[Any, Depends(get_conn)]) -> dict[
     df = links.entity_records(conn, entity_id)
     if df.empty:
         raise HTTPException(status_code=404, detail=f"Entity {entity_id} not found")
+    df = df.copy()
+    df["record_id"] = load.strip_namespace(df["record_id"])
     rows = df.where(pd.notna(df), None).to_dict(orient="records")
     return {"entity_id": entity_id, "count": len(rows), "records": rows}
 
@@ -252,6 +261,11 @@ def list_review_queue(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> dict[str, Any]:
     df = links.list_review(conn, status=status, limit=limit)
+    if not df.empty:
+        df = df.copy()
+        for col in ("record_id_l", "record_id_r"):
+            if col in df.columns:
+                df[col] = load.strip_namespace(df[col])
     rows = df.where(pd.notna(df), None).to_dict(orient="records")
     return {"status": status, "count": len(rows), "items": rows}
 

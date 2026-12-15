@@ -1,0 +1,18 @@
+{
+  "late_records": 1549,
+  "decisions": {
+    "new_entity": 862,
+    "joined_existing": 548,
+    "joined_existing_review": 139
+  },
+  "test_only_after_late": {
+    "precision": 0.9891807671025424,
+    "recall": 0.9778747049000979,
+    "f1": 0.9834952440242649
+  },
+  "test_plus_late": {
+    "precision": 0.9798200995135202,
+    "recall": 0.9781931895227685,
+    "f1": 0.9790059686197393
+  }
+}

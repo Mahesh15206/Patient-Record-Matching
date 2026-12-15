@@ -173,6 +173,7 @@ def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "d
         f"- **Model version:** `{report.get('model_version', 'unknown')}`",
         f"- **Pair PR-AUC:** `{report.get('pair_pr_auc', 0.0):.4f}`",
         f"- **Review queue items:** `{report.get('review_queue_size', 0)}`",
+        "- **Split & tuning policy:** All model training and threshold tuning used the dev split (`data/splits/dev`, `data/truth/dev_truth.csv`) only. The 40,004-record test split (`data/splits/test`) was sealed by `scripts/split_data.py` (seed `20261215`) before modelling.",
         "",
     ]
 
@@ -232,6 +233,21 @@ def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "d
                 f"| Sealed test + late batch (`link_incremental`) | {lt['precision']:.4f} | {lt['recall']:.4f} | {lt['f1']:.4f} |"
             )
         lines.append("")
+        if late:
+            dec = late.get("decisions", {})
+            test_after = late.get("test_only_after_late", {})
+            lines.extend(
+                [
+                    f"- **Late-batch records (`data/splits/late_test`):** {late.get('late_records', 0)} "
+                    f"(decisions: `new_entity={dec.get('new_entity', 0)}`, "
+                    f"`joined_existing={dec.get('joined_existing', 0)}`, "
+                    f"`joined_existing_review={dec.get('joined_existing_review', 0)}`)",
+                    f"- **Test-only metrics after late batch:** P={test_after.get('precision', 0.0):.4f}, "
+                    f"R={test_after.get('recall', 0.0):.4f}, F1={test_after.get('f1', 0.0):.4f}",
+                    "- **Incremental linking rule:** The incremental linker (`pm.persist.incremental.link_incremental`) sends multi-entity matches to `review_queue` instead of auto-merging existing entities (see [`data_model.md`](data_model.md)).",
+                    "",
+                ]
+            )
 
     comp = report.get("model_comparison", {})
     if comp:
@@ -358,6 +374,19 @@ def render_evaluation_markdown(report: dict[str, Any], out_path: str | Path = "d
                 "",
             ]
         )
+
+    lines.extend(
+        [
+            "## 9. How to Reproduce",
+            "",
+            "```bash",
+            "make data data-verify migrate load train predict evaluate-test evaluate-late",
+            "```",
+            "",
+            "Run `make evaluate` afterward to refresh `reports/metrics.json` and this report using dev metrics plus `reports/test_metrics.json` and `reports/late_metrics.json`.",
+            "",
+        ]
+    )
 
     p = Path(out_path)
     p.parent.mkdir(parents=True, exist_ok=True)

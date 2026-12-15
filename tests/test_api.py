@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from pm import db
 from pm.api.app import app, get_conn
 from pm.blocking import candidates
+from pm.ingest import load
 from pm.normalize import normalize
 from pm.persist import links
 
@@ -157,5 +158,150 @@ def test_entities_and_review_queue_endpoints(monkeypatch):
 
         r_res_409 = client.post("/review-queue/888/resolve", json={"decision": "accept"})
         assert r_res_409.status_code == 409
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_endpoints_strip_namespace_with_mock_db(monkeypatch):
+    stored = load.namespace_ids(
+        normalize.normalize_df(
+            pd.DataFrame(
+                [
+                    {
+                        "record_id": "clinic:C0000010",
+                        "source": "clinic",
+                        "first_name": "Kavya",
+                        "middle_name": None,
+                        "last_name": "Nair",
+                        "dob_raw": "2001-07-09",
+                        "gender_raw": "F",
+                        "phone_raw": "5559876543",
+                    }
+                ]
+            ),
+            source="clinic",
+        ),
+        "test-db53d1478fa7",
+    )
+    ns_id = "test-db53d1478fa7@clinic:C0000010"
+
+    monkeypatch.setattr(
+        candidates,
+        "candidates_for_record",
+        lambda conn, rec, limit=200: pd.DataFrame(
+            [{"record_id": ns_id, "matched_keys": "bk_lastmeta_by,bk_phone"}]
+        ),
+    )
+    monkeypatch.setattr(db, "fetch_records", lambda conn, record_ids: stored)
+    monkeypatch.setattr(links, "entity_of", lambda conn, record_ids: {ns_id: 202})
+    monkeypatch.setattr(
+        links,
+        "entity_records",
+        lambda conn, eid: pd.DataFrame(
+            [
+                {
+                    "record_id": ns_id,
+                    "source": "clinic",
+                    "full_name": "kavya nair",
+                    "dob": "2001-07-09",
+                    "gender": "F",
+                    "phone": "5559876543",
+                    "postcode": None,
+                    "confidence": 0.99,
+                    "method": "model",
+                    "model_version": "v1",
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        links,
+        "list_review",
+        lambda conn, status="open", limit=50: pd.DataFrame(
+            [
+                {
+                    "review_id": 7,
+                    "record_id_l": ns_id,
+                    "record_id_r": "test-db53d1478fa7@lab:L0000011",
+                    "prob": 0.55,
+                    "reason": "DOB matches",
+                    "status": status,
+                    "created_at": "2026-12-15",
+                }
+            ]
+        ),
+    )
+
+    app.dependency_overrides[get_conn] = lambda: object()
+    try:
+        r_match = client.post(
+            "/match",
+            json={
+                "source": "api",
+                "first_name": "Kavya",
+                "last_name": "Nair",
+                "dob": "2001-07-09",
+                "gender": "F",
+                "phone": "5559876543",
+            },
+        )
+        assert r_match.status_code == 200
+        m_body = r_match.json()
+        assert m_body["matches"][0]["record_id"] == "clinic:C0000010"
+        assert m_body["matches"][0]["entity_id"] == 202
+
+        r_ent = client.get("/entities/202")
+        assert r_ent.status_code == 200
+        assert r_ent.json()["records"][0]["record_id"] == "clinic:C0000010"
+
+        r_rq = client.get("/review-queue")
+        assert r_rq.status_code == 200
+        item = r_rq.json()["items"][0]
+        assert item["record_id_l"] == "clinic:C0000010"
+        assert item["record_id_r"] == "lab:L0000011"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_match_loads_namespaced_record_and_strips_namespace(db_conn):
+    namespaced = load.namespace_ids(
+        normalize.normalize_df(
+            pd.DataFrame(
+                [
+                    {
+                        "record_id": "clinic:C0000010",
+                        "source": "clinic",
+                        "first_name": "Kavya",
+                        "middle_name": None,
+                        "last_name": "Nair",
+                        "dob_raw": "2001-07-09",
+                        "gender_raw": "F",
+                        "phone_raw": "5559876543",
+                    }
+                ]
+            ),
+            source="clinic",
+        ),
+        "test-db53d1478fa7",
+    )
+    assert load.load_records(db_conn, namespaced, "test-db53d1478fa7") == 1
+
+    app.dependency_overrides[get_conn] = lambda: db_conn
+    try:
+        r_match = client.post(
+            "/match",
+            json={
+                "source": "api",
+                "first_name": "Kavya",
+                "last_name": "Nair",
+                "dob": "2001-07-09",
+                "gender": "F",
+                "phone": "5559876543",
+            },
+        )
+        assert r_match.status_code == 200
+        matches = r_match.json()["matches"]
+        assert len(matches) == 1
+        assert matches[0]["record_id"] == "clinic:C0000010"
     finally:
         app.dependency_overrides.clear()

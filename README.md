@@ -2,8 +2,6 @@
 
 Links patient records from several source systems into one entity per person, with a review queue for uncertain cases and a PostgreSQL data layer.
 
-> Status: project skeleton. Sections below are filled in as each part lands.
-
 ## Quick start
 
 ```bash
@@ -21,7 +19,7 @@ make blocking-report    # recall of blocking against the labels
 make plans              # EXPLAIN ANALYZE before/after every index
 ```
 
-Full pipeline: `make all` (runs `db data load train predict evaluate`; run `make train` before `make predict` so `models/` is populated), or `make predict INPUT=<csv> OUTPUT=predictions/predictions.csv` followed by `make evaluate-test` and `make evaluate-late`.
+Full pipeline: `make all` (runs `db data load train predict evaluate`; run `make train` before `make predict` so `models/` is populated), or `make predict INPUT=data/splits/test OUTPUT=predictions/predictions.csv` followed by `make evaluate-test` and `make evaluate-late`.
 
 ## Repository layout
 
@@ -33,22 +31,46 @@ Full pipeline: `make all` (runs `db data load train predict evaluate`; run `make
 
 ## Approach
 1. **Ingest & blocking (Member 1):** Source adapters normalize heterogeneous schemas, clean names/DOBs/phones/addresses, compute 8 blocking keys, load `source_record` via `COPY`, and generate candidate pairs in indexed SQL.
-2. **Pairwise scoring (Member 2):** `build_features` computes string similarities (Jaro-Winkler, Levenshtein, token-set), nickname/phonetic/swap flags, corpus name rarity (`-log(freq)`), and DOB/phone/address/member signals. Models (`rules`, `logistic`, `lightgbm`) are trained with entity-grouped validation (`GroupKFold` / `GroupShuffleSplit`) so no patient leaks across splits.
+2. **Pairwise scoring (Member 2):** `build_features` computes string similarities (Jaro-Winkler, Levenshtein, token-set), nickname/phonetic/swap flags, corpus name rarity (`-log(freq)`), and DOB/phone/address/member/email signals. Models (`rules`, `logistic`, `lightgbm`) are trained with entity-grouped validation (`GroupKFold` / `GroupShuffleSplit`) so no patient leaks across splits.
 3. **Clustering & review (Member 2):** Connected components over `prob >= t_link` are checked with hard cannot-link guardrails (gender conflict + different first name; >1-digit DOB diff + different first name) and risky components are re-split with average-linkage agglomerative clustering. Uncertain and cut pairs go to `review_queue` with plain-English reasons (`pred_contrib`).
-4. **Persistence & serving:** Assignments, scores, review items, and `entity_history` persist in one PostgreSQL transaction; `link_incremental` links late batches without recomputing history. FastAPI serves `/health`, `/version`, `/match`, `/entities/{id}`, and `/review-queue`. See [`docs/architecture.md`](docs/architecture.md) and [`docs/api.md`](docs/api.md).
+4. **Persistence & serving:** Assignments, scores, review items, and `entity_history` persist in one PostgreSQL transaction; `link_incremental` links late batches without recomputing history. FastAPI serves `/health`, `/version`, `/match`, `/entities/{id}`, `/review-queue`, and `/review-queue/{review_id}/resolve`. See [`docs/architecture.md`](docs/architecture.md) and [`docs/api.md`](docs/api.md).
 
-## Results on the dev set
+## Results
 
-Measured on the `20,004`-record dev split (`data/splits/dev`, 5,255 entities, household-grouped validation):
+All training and threshold tuning used **dev only** (`data/splits/dev`, `data/truth/dev_truth.csv`); the `40,004`-record test split (`data/splits/test`) was sealed by [`scripts/split_data.py`](scripts/split_data.py) (seed `20261215`) before modelling.
+
+### Dev set (`20,004` records, `5,255` entities — `reports/metrics.json`)
 
 | Model / Stage | Pair PR-AUC | Precision | Recall | Pairwise F1 |
 |---|---:|---:|---:|---:|
-| Rules baseline (val fold) | 0.9753 | 0.8907 | 0.9570 | 0.9227 |
-| Logistic regression (val fold) | 0.9987 | 0.9956 | 0.9701 | 0.9827 |
-| LightGBM (tuned val fold) | 0.9996 | 0.9955 | 0.9779 | **0.9866** |
-| LightGBM (full dev evaluation) | 0.9999 | 0.9984 | 0.9793 | **0.9887** |
+| Rules baseline (val fold) | 0.9753 | 0.8902 | 0.9579 | 0.9228 |
+| Logistic regression (val fold) | 0.9987 | 0.9970 | 0.9704 | 0.9835 |
+| LightGBM (val fold) | 0.9996 | 0.9970 | 0.9711 | **0.9839** |
+| LightGBM (full dev evaluation) | 0.9999 | 0.9989 | 0.9821 | **0.9904** |
 
-Details, ablation, threshold curve, and error analysis: [`docs/evaluation.md`](docs/evaluation.md). (Run `make predict && make evaluate-test && make evaluate-late` with PostgreSQL running to score the sealed test set and incremental late batch.)
+### Sealed test (`40,004` records — `reports/test_metrics.json`, `predictions/predictions.csv`)
+
+| Model | Precision | Recall | Pairwise F1 |
+|---|---:|---:|---:|
+| Rules baseline | 0.6268 | 0.9536 | 0.7564 |
+| LightGBM | 0.9892 | 0.9779 | **0.9835** |
+
+### Sealed test + late batch (`1,549` late records, `41,553` total — `reports/late_metrics.json`)
+
+| Scope | Precision | Recall | Pairwise F1 |
+|---|---:|---:|---:|
+| Test only after late batch | 0.9892 | 0.9779 | 0.9835 |
+| Test + late batch (`link_incremental`) | 0.9798 | 0.9782 | **0.9790** |
+
+Late-batch decision counts (`1,549` records): `new_entity = 862`, `joined_existing = 548`, `joined_existing_review = 139`. The incremental linker sends multi-entity matches to `review_queue` instead of auto-merging existing entities (see [`docs/data_model.md`](docs/data_model.md)).
+
+### How to reproduce
+
+```bash
+make data data-verify migrate load train predict evaluate-test evaluate-late
+```
+
+Details, ablation, threshold curve, and error analysis: [`docs/evaluation.md`](docs/evaluation.md).
 
 ## Data layer
 

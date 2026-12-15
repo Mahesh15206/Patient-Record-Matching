@@ -1,0 +1,14 @@
+{
+  "predictions_path": "predictions/predictions.csv",
+  "records": 40004,
+  "model": {
+    "precision": 0.9891807671025424,
+    "recall": 0.9778747049000979,
+    "f1": 0.9834952440242649
+  },
+  "rules": {
+    "precision": 0.6268344608979515,
+    "recall": 0.9536333275752865,
+    "f1": 0.7564472204301383
+  }
+}

@@ -3,7 +3,7 @@
 ## End-to-End Pipeline
 
 ```
-raw CSVs ─▶ [M1] adapters ─▶ normalize_df ─▶ load_records ─▶ generate_candidates
+raw CSVs/JSONL/Excel ─▶ [M1] adapters ─▶ normalize_df ─▶ load_records ─▶ generate_candidates
                                                                     │
                                                                     ▼
             [M2] build_features ─▶ score_pairs ─▶ cluster (components + split + cannot-link)
@@ -22,7 +22,7 @@ raw CSVs ─▶ [M1] adapters ─▶ normalize_df ─▶ load_records ─▶ gen
 2. **Pair Feature Engineering (`src/pm/matching/features.py`)**
    - String similarity (`JaroWinkler`, `Levenshtein`, `token_set_ratio`), nickname canonical match, phonetic match, initial match, and first/last swap detection.
    - Corpus **name rarity** (`-log(freq)`) computed strictly on training records so matching on an uncommon surname carries stronger evidence than `"smith"`.
-   - DOB exact, day/month swap match, 1-digit typo detection, and explicit `*_missing` flags with `NaN` preserved for LightGBM.
+   - DOB exact, day/month swap match, 1-digit typo detection, phone/address/postcode/member/`email_exact`/source/date-gap/`matched_keys_count` signals, and explicit `*_missing` flags with `NaN` preserved for LightGBM.
 
 3. **Model Suite (`src/pm/matching/train.py`, `score.py`)**
    - Rule baseline (`rules`) for an early submittable baseline and comparison floor.
@@ -38,4 +38,4 @@ raw CSVs ─▶ [M1] adapters ─▶ normalize_df ─▶ load_records ─▶ gen
 5. **Threshold Loading & Test-ID Isolation (`src/pm/pipeline.py`)**
    - `make train` writes `models/model.txt`, `models/model_meta.json` (including tuned clustering `thresholds`), and `models/name_stats.json`.
    - `run_predict` and `run_evaluate` read `thresholds` from `models/model_meta.json` when present and fall back to `config/settings.yaml` (`matching`).
-   - `run_predict` prefixes incoming test `record_id`s with `load.namespace_ids(recs, batch_id)` before loading/blocking so test datasets whose IDs restart at `1` never collide with stored dev records, then restores original IDs with `load.strip_namespace(...)` before writing `predictions.csv`.
+   - `run_predict` prefixes incoming test `record_id`s with `load.namespace_ids(recs, batch_id)` before loading/blocking so test datasets whose IDs restart at `1` never collide with stored dev records, then restores original IDs with `load.strip_namespace(...)` before writing `predictions.csv` (and the FastAPI endpoints `/match`, `/entities/{id}`, and `/review-queue` likewise strip load namespaces from returned `record_id` values).
