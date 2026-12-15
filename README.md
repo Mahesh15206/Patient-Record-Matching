@@ -19,7 +19,17 @@ make blocking-report    # recall of blocking against the labels
 make plans              # EXPLAIN ANALYZE before/after every index
 ```
 
-Full pipeline: `make all` (runs `db data load train predict evaluate`; run `make train` before `make predict` so `models/` is populated), or `make predict INPUT=data/splits/test OUTPUT=predictions/predictions.csv` followed by `make evaluate-test` and `make evaluate-late`.
+**Full pipeline in one command** (after PostgreSQL is running: `make db` with Docker, or your own PostgreSQL 16+ with `DATABASE_URL` in `.env`):
+
+```bash
+make all    # migrate -> data (generate + sealed split) -> data-verify -> load -> train (dev only) -> predict (sealed test) -> evaluate-test
+```
+
+Then optionally `make evaluate-late` (late batch, incremental linking), `make evaluate` (dev report) and `make plans` (query plans).
+
+To re-score the **committed** `predictions/predictions.csv` without retraining: `make data && make evaluate-test`.
+Retraining with `make all` reproduces the result to the third decimal (e.g. F1 0.9837 vs 0.9835 committed);
+LightGBM's floating-point results can differ slightly across machines, so the committed file is the one we report.
 
 ## Repository layout
 

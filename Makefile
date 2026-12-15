@@ -60,4 +60,5 @@ lint:
 serve:
 	uvicorn pm.api.app:app --host 0.0.0.0 --port 8000
 
-all: db data load train predict evaluate
+all:
+	$(MAKE) migrate data data-verify load train predict evaluate-test
